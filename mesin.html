@@ -7,14 +7,14 @@
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
-KONTRAK API (Google Apps Script) yang dipakai halaman ini:
- GET  ?action=waktu  -> {"status":"success","epoch":<ms sejak 1970>}   (sinkron jam server; opsional, jika gagal memakai jam perangkat)
- POST (body JSON, Content-Type text/plain agar tanpa preflight CORS)
-   {action:"presensi_guru", client_id, tanggal:"dd-mm-yyyy", niy, nama, jenis_log:"MASUK|PULANG|IZIN_KELUAR|KEMBALI_DINAS",
-    waktu_qr:"hh:mm:ss", waktu_mesin:"hh:mm:ss", selisih_detik:<int>, keterangan}
-   + key (kunci mesin, disimpan di HP mesin)
-   -> {"status":"success","message":"..."}  atau  {"status":"error","message":"...","kode":"auth"}
- client_id unik per scan: gunakan untuk mencegah baris ganda jika antrian offline terkirim ulang.
+KONTRAK API (Google Apps Script):
+ GET  ?action=waktu -> {status:"success",epoch:<ms>}
+ POST (JSON, Content-Type text/plain)
+   presensi_guru {key,client_id,tanggal:"dd-mm-yyyy",niy,nama,jenis_log,waktu_qr,waktu_mesin,selisih_detik,keterangan}
+     -> {status:"success"} | {status:"error",message,kode:"auth"|"validasi"}
+   pengumuman_mesin {key} -> {status:"success",diperbarui,item:[{id,judul,isi,prioritas,mulai,selesai}]}
+QR guru v2 (Base64): NIY|Nama|JENIS|dd:mm:yy|hh:mm:ss|Keterangan   (6 field)
+QR guru v1 (Base64): NIY|Nama|dd:mm:yy|hh:mm:ss                    (4 field, hanya masa transisi, jenis dari mode cadangan)
 -->
 <style>
 :root{--bg:#f2f5f1;--card:#fff;--ink:#12251d;--mute:#56685f;--line:#d5ded8;--green:#0e5a43;--gold:#c9a227;--ok:#1b7f4f;--warn:#9a6a00;--err:#b3261e;
@@ -27,8 +27,8 @@ header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-conte
 header a{color:var(--green);font-weight:600;text-decoration:none}
 header strong{font-size:1.05rem}
 .badges{display:flex;gap:6px;flex-wrap:wrap}
-.badges span{font-size:.75rem;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
-.badges button{font:inherit;font-size:.75rem;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--mute);cursor:pointer}
+.badges span,.badges button{font:inherit;font-size:.75rem;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--mute)}
+.badges button{cursor:pointer}
 .badges .good{color:var(--ok);border-color:var(--ok)}
 .badges .bad{color:var(--err);border-color:var(--err)}
 .badges .amb{color:var(--warn);border-color:var(--warn)}
@@ -43,18 +43,31 @@ main{display:grid;gap:16px;padding:16px;max-width:1200px;margin:0 auto}
 .hasil.ok{background:var(--ok)}.hasil.warn{background:var(--warn)}.hasil.err{background:var(--err)}
 .hasil h2{margin:0;font-size:clamp(1.4rem,4vw,2.2rem)}
 .hasil .nm{font-size:clamp(1.2rem,3.5vw,1.8rem);font-weight:700}
+.hasil .jn{align-self:center;padding:6px 18px;border-radius:8px;background:rgba(0,0,0,.35);border:2px solid #fff;font-weight:900;letter-spacing:.04em;font-size:clamp(1.3rem,4.5vw,2.4rem)}
 .hasil p{margin:0;font-size:1rem;line-height:1.4}
 .panel{display:grid;gap:14px}
-.clock{padding:4px 2px}
 #tgl{color:var(--mute);font-size:1rem}
 #jam{font-size:clamp(3rem,9vw,5.5rem);font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--green)}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.modes button{min-height:68px;padding:10px;border:2px solid var(--line);border-bottom:5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+/* papan pengumuman */
+.board{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--green);border-radius:10px;padding:14px 16px;display:grid;gap:8px}
+.board.penting{border-left-color:var(--err)}
+.bh{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:var(--mute);min-height:1.4rem}
+.tag{padding:2px 10px;border-radius:99px;background:var(--err);color:#fff;font-weight:800;letter-spacing:.04em}
+.board h3{margin:0;font-size:clamp(1.2rem,2.4vw,1.6rem);line-height:1.2;overflow-wrap:anywhere}
+.board p{margin:0;font-size:clamp(1.05rem,2.2vw,1.45rem);line-height:1.4;white-space:pre-line;overflow:hidden;max-height:9.5em;overflow-wrap:anywhere}
+.bf{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;color:var(--mute)}
+.dots i{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:var(--line);margin-right:5px}
+.dots i.on{background:var(--green)}
+/* mode cadangan v1 */
+#btnCad{justify-self:start;font:inherit;font-size:.75rem;padding:4px 10px;border:1px dashed var(--line);border-radius:99px;background:none;color:var(--mute);cursor:pointer}
+#cad{display:grid;gap:10px;padding:12px;border:1px dashed var(--warn);border-radius:10px}
+#cad[hidden]{display:none}
+#cad small{color:var(--warn)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes button{min-height:52px;padding:8px;border:2px solid var(--line);border-bottom:4px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
 .modes button[aria-checked=true]{background:var(--green);border-color:var(--green);border-bottom-color:var(--gold);color:#fff}
-.modes small{display:block;font-weight:400;font-size:.78rem;opacity:.85}
 input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-#ketWrap[hidden]{display:none}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 ol:empty::before{content:"Belum ada pemindaian. Arahkan QR dari HP guru ke kamera.";color:var(--mute);font-size:.9rem}
 li{display:grid;grid-template-columns:5.2rem 1fr;gap:10px;padding:9px 12px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:8px;font-size:.9rem}
@@ -78,24 +91,36 @@ li span{color:var(--mute)}
   </section>
   <section class="panel">
     <div class="clock"><div id="tgl"></div><div id="jam">--:--:--</div></div>
-    <div class="modes" role="radiogroup" aria-label="Jenis presensi">
-      <button type="button" role="radio" data-mode="MASUK">Masuk kerja</button>
-      <button type="button" role="radio" data-mode="PULANG">Pulang kerja</button>
-      <button type="button" role="radio" data-mode="IZIN_KELUAR">Izin dinas luar<small>keluar sekolah</small></button>
-      <button type="button" role="radio" data-mode="KEMBALI_DINAS">Selesai dinas luar<small>kembali ke sekolah</small></button>
-    </div>
-    <div id="ketWrap" hidden><input id="ket" type="text" maxlength="120" placeholder="Nomor surat tugas atau keterangan (opsional)" aria-label="Keterangan dinas luar"></div>
+    <section class="board" id="board" aria-label="Papan pengumuman" aria-live="off">
+      <div class="bh"><span id="pTag"></span><span id="pNo"></span></div>
+      <h3 id="pJ"></h3>
+      <p id="pI"></p>
+      <div class="bf"><span class="dots" id="pDots"></span><small id="pMuat"></small></div>
+    </section>
     <select id="camSel" aria-label="Pilih kamera" hidden></select>
     <ol id="log" aria-label="Riwayat pemindaian"></ol>
+    <button id="btnCad" type="button" aria-expanded="false">Mode QR lama (v1)</button>
+    <div id="cad" hidden>
+      <small>Hanya untuk guru yang belum memperbarui aplikasi. QR versi baru tidak memakai panel ini.</small>
+      <div class="modes" role="radiogroup" aria-label="Jenis presensi untuk QR lama">
+        <button type="button" role="radio" data-mode="MASUK">Masuk kerja</button>
+        <button type="button" role="radio" data-mode="PULANG">Pulang kerja</button>
+        <button type="button" role="radio" data-mode="IZIN_KELUAR">Izin dinas luar</button>
+        <button type="button" role="radio" data-mode="KEMBALI_DINAS">Selesai dinas luar</button>
+      </div>
+      <input id="ket" type="text" maxlength="40" placeholder="Nomor surat tugas atau keterangan (wajib untuk dinas luar)" aria-label="Keterangan dinas luar" hidden>
+    </div>
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=init;document.head.appendChild(s)"></script>
 <script>
 const API_URL='https://script.google.com/macros/s/AKfycbwmPW04DDR6oNi6DqBQvdh9Br0ofdwj36iGr-qBUbY2bYxUOLuYG3wXwX6RSvlZ3twYbw/exec';
-const TZ='Asia/Jakarta',MAX_DELTA=60,DUP_MS=30000;
-const JENIS={MASUK:'Masuk',PULANG:'Pulang',IZIN_KELUAR:'Izin keluar',KEMBALI_DINAS:'Kembali dinas'};
-const $=id=>document.getElementById(id);
-const pad=n=>String(n).padStart(2,'0');
+const TZ='Asia/Jakarta',MAX_DELTA=60,DUP_MS=30000,PGM_GANTI=12000,PGM_REFRESH=3e5;
+const JN={MASUK:{t:'MASUK KERJA',c:'#1b7f4f'},PULANG:{t:'PULANG KERJA',c:'#1a5fb4'},IZIN_KELUAR:{t:'IZIN DINAS LUAR',c:'#b45309'},KEMBALI_DINAS:{t:'SELESAI DINAS LUAR',c:'#7b3fa0'}};
+const DINAS=['IZIN_KELUAR','KEMBALI_DINAS'];
+const PANDUAN='1. Buka SICOBA di HP.\n2. Pilih jenis presensi.\n3. Arahkan QR ke kamera.';
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
+const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 let offset=0,synced=false,mode=localStorage.getItem('sicoba_mode')||'MASUK',scanner,busy=false,started=false;
 const last={},logs=[];
 
@@ -115,56 +140,72 @@ async function sinkron(){
   const b=$('bSync');b.textContent=synced?'Jam server':'Jam perangkat';b.className=synced?'good':'amb';
 }
 
-/* ---------- Parsing & validasi QR ---------- */
+/* ---------- Parsing QR: 6 field = v2, 4 field = v1 ---------- */
 function parseQR(txt){
   let s=txt.trim();
   try{s=new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));}catch(e){}
-  const p=s.split('|');if(p.length!==4)return null;
-  const [niy,nama,tgl,jam]=p.map(x=>x.trim());
+  const p=s.split('|').map(x=>x.trim());
+  if(p.length!==4&&p.length!==6)return null;
+  const v=p.length===6?2:1,o=v===2?1:0;
+  const niy=p[0],nama=p[1],tgl=p[2+o],jam=p[3+o];
   const t=tgl.split(':').map(Number),j=jam.split(':').map(Number);
   if(!niy||t.length!==3||j.length!==3||[...t,...j].some(isNaN))return null;
   const y=t[2]<100?2000+t[2]:t[2];
-  return{niy,nama,tgl:`${pad(t[0])}:${pad(t[1])}:${pad(y%100)}`,jam:j.map(pad).join(':'),epoch:Date.UTC(y,t[1]-1,t[0],j[0],j[1],j[2])-7*36e5};
+  return{v,niy,nama,jenis:v===2?p[2]:'',ket:v===2?p[5].slice(0,40):'',
+    tgl:`${pad(t[0])}:${pad(t[1])}:${pad(y%100)}`,jam:j.map(pad).join(':'),
+    epoch:Date.UTC(y,t[1]-1,t[0],j[0],j[1],j[2])-7*36e5};
 }
 async function proses(text){
   const p=parseQR(text);
   if(!p)return{s:'err',t:'QR tidak dikenali',m:'Gunakan QR dari menu QR Presensi Saya di aplikasi guru.'};
+  let jenis,ket;
+  if(p.v===2){
+    if(!JN[p.jenis])return{s:'err',t:'Jenis presensi tidak dikenal',nama:p.nama,m:'Perbarui aplikasi guru lalu buat QR lagi.'};
+    jenis=p.jenis;ket=p.ket;
+  }else{jenis=mode;ket=$('ket').value.trim();}
+  if(DINAS.includes(jenis)&&ket.length<3){
+    if(p.v===1)bukaCad(true);
+    return{s:'err',t:'Keterangan belum diisi',nama:p.nama,m:p.v===2?'Nomor surat tugas atau keterangan dinas luar belum diisi.':'Isi keterangan di Mode QR lama, lalu pindai ulang.'};
+  }
   const n=wib(now());
   if(p.tgl!==`${n.day}:${n.month}:${n.year.slice(2)}`)return{s:'err',t:'Tanggal QR tidak sesuai',nama:p.nama,m:'Periksa tanggal dan jam di HP Anda, lalu segarkan QR.'};
   const delta=Math.round(Math.abs(now()-p.epoch)/1000);
   if(delta>MAX_DELTA)return{s:'err',t:'QR Code kedaluwarsa',nama:p.nama,m:`Selisih ${delta} detik (maks. ${MAX_DELTA}). QR Code Kedaluwarsa / Jam HP Tidak Sinkron, Silakan Refresh QR Anda.`};
-  const key=p.niy+mode;
-  if(last[key]&&now()-last[key]<DUP_MS)return{s:'warn',t:'Sudah tercatat',nama:p.nama,m:'Presensi yang sama baru saja diterima.'};
+  const key=p.niy+'|'+jenis;
+  if(last[key]&&now()-last[key]<DUP_MS)return{s:'warn',t:'Sudah tercatat',nama:p.nama,jenis,m:'Presensi yang sama baru saja diterima.'};
   last[key]=now();
-  const rec={client_id:(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()),tanggal:`${n.day}-${n.month}-${n.year}`,niy:p.niy,nama:p.nama,jenis_log:mode,waktu_qr:p.jam,waktu_mesin:`${n.hour}:${n.minute}:${n.second}`,selisih_detik:delta,keterangan:$('ket').value.trim()};
-  $('ket').value='';
-  const det=`${JENIS[mode]} pukul ${rec.waktu_mesin} (selisih ${delta} dtk)`;
+  const rec={client_id:(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()),tanggal:`${n.day}-${n.month}-${n.year}`,niy:p.niy,nama:p.nama,jenis_log:jenis,waktu_qr:p.jam,waktu_mesin:`${n.hour}:${n.minute}:${n.second}`,selisih_detik:delta,keterangan:ket};
+  if(p.v===1)$('ket').value='';
+  const det=`Pukul ${rec.waktu_mesin} (selisih ${delta} dtk)`+(ket?`. ${ket}`:'');
   try{
     await kirim(rec);
-    return{s:'ok',t:'Presensi diterima',nama:p.nama,m:det};
+    return{s:'ok',t:'Presensi diterima',nama:p.nama,jenis,m:det};
   }catch(e){
-    if(e.net||e.auth){antri(rec);return{s:'warn',t:'Disimpan di mesin',nama:p.nama,m:det+(e.auth?'. Kunci mesin salah, hubungi admin.':'. Akan dikirim saat koneksi pulih.')};}
-    delete last[key];
-    return{s:'err',t:'Ditolak server',nama:p.nama,m:e.message};
+    if(e.net||e.auth){antri(rec);return{s:'warn',t:'Disimpan di mesin',nama:p.nama,jenis,m:det+(e.auth?'. Kunci mesin salah, hubungi admin.':'. Akan dikirim saat koneksi pulih.')};}
+    delete last[key];   // penolakan final (termasuk kode "validasi"): tidak masuk antrean
+    return{s:'err',t:'Ditolak server',nama:p.nama,jenis,m:e.message};
   }
 }
 
 /* ---------- Kirim ke Apps Script + antrian offline ---------- */
-async function kirim(rec){
+const kunci=()=>localStorage.getItem('sicoba_mesin_key')||'';
+async function post(body){
   const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);
-  let j;
   try{
-    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'presensi_guru',key:localStorage.getItem('sicoba_mesin_key')||'',...rec}),signal:ac.signal});
-    j=await r.json();
+    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:kunci()}),signal:ac.signal});
+    return await r.json();
   }catch(e){const x=new Error('Tidak ada koneksi');x.net=true;throw x;}
   finally{clearTimeout(to);}
+}
+async function kirim(rec){
+  const j=await post({action:'presensi_guru',...rec});
   if(j.kode==='auth'){const x=new Error(j.message);x.auth=true;throw x;}
-  if(j.status!=='success'&&j.status!=='ok')throw new Error(j.message||'Data tidak dapat disimpan');
+  if(j.status!=='success'&&j.status!=='ok'){const x=new Error(j.message||'Data tidak dapat disimpan');x.kode=j.kode;throw x;}
   return j;
 }
 const QK='sicoba_mesin_queue';
-const getQ=()=>{try{return JSON.parse(localStorage.getItem(QK)||'[]');}catch(e){return[];}};
-function antri(rec){const a=getQ();a.push(rec);localStorage.setItem(QK,JSON.stringify(a));badgeQ();}
+const getQ=()=>ls.get(QK,[]);
+function antri(rec){const a=getQ();a.push(rec);ls.set(QK,a);badgeQ();}
 function badgeQ(){const n=getQ().length,b=$('bQ');b.hidden=!n;b.textContent=`${n} menunggu kirim`;b.className='amb';}
 let flushing=false;
 async function flush(){
@@ -173,7 +214,7 @@ async function flush(){
   while(a.length){
     try{await kirim(a[0]);}
     catch(e){if(e.net||e.auth)break;tambahLog({s:'err',nama:a[0].nama,jam:a[0].waktu_mesin,m:'Antrian ditolak: '+e.message});}
-    a.shift();localStorage.setItem(QK,JSON.stringify(a));
+    a.shift();ls.set(QK,a);
   }
   flushing=false;badgeQ();
 }
@@ -182,11 +223,14 @@ async function flush(){
 let actx;document.addEventListener('click',()=>{try{actx=actx||new AudioContext();actx.resume();}catch(e){}},{once:true});
 function bip(ok){try{const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=ok?880:220;g.gain.value=.15;o.start();o.stop(actx.currentTime+(ok?.15:.4));}catch(e){}}
 function tampil(r){
-  const h=$('hasil');h.className='hasil '+r.s;h.replaceChildren();
-  const add=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=txt;h.appendChild(e);};
-  add('h2','',r.t);if(r.nama)add('div','nm',r.nama);add('p','',r.m);
+  const h=$('hasil');h.className='hasil '+r.s;h.style.background='';h.replaceChildren();
+  const add=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=txt;h.appendChild(e);return e;};
+  add('h2','',r.t);if(r.nama)add('div','nm',r.nama);
+  if(r.jenis&&JN[r.jenis]){const j=add('div','jn',JN[r.jenis].t);if(r.s==='ok')h.style.background=JN[r.jenis].c;else j.style.background=JN[r.jenis].c;}
+  add('p','',r.m);
   h.hidden=false;bip(r.s==='ok');
-  tambahLog({s:r.s,nama:r.nama||r.t,jam:$('jam').textContent,m:r.nama?`${r.t}. ${r.m}`:r.m});
+  const jt=r.jenis&&JN[r.jenis]?JN[r.jenis].t+'. ':'';
+  tambahLog({s:r.s,nama:r.nama||r.t,jam:$('jam').textContent,m:r.nama?`${jt}${r.t}. ${r.m}`:r.m});
 }
 function tambahLog(l){
   logs.unshift(l);logs.length=Math.min(logs.length,8);
@@ -196,6 +240,41 @@ function tambahLog(l){
     const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
     b.textContent=x.nama;s.textContent=x.m;d.append(b,s);li.append(t,d);return li;
   }));
+}
+
+/* ---------- Papan pengumuman (berjalan di latar belakang, tidak mengganggu kamera) ---------- */
+const PK='sicoba_pgm';
+let pgm=ls.get(PK,{item:[],dimuat:''}),pi=0;
+const kt=s=>{const m=/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/.exec(String(s||'').trim());return m?+(m[3]+pad(m[2])+pad(m[1])):0;};
+function pgmAktif(){
+  const n=wib(now()),h=+(n.year+n.month+n.day);
+  return(Array.isArray(pgm.item)?pgm.item:[]).filter(x=>x&&x.isi&&(!kt(x.mulai)||kt(x.mulai)<=h)&&(!kt(x.selesai)||kt(x.selesai)>=h));
+}
+function renderPgm(){
+  const list=pgmAktif(),b=$('board');
+  $('pMuat').textContent=pgm.dimuat?`Dimuat pukul ${pgm.dimuat}`:'';
+  if(!list.length){
+    b.classList.remove('penting');$('pTag').textContent='';$('pNo').textContent='';$('pDots').replaceChildren();
+    $('pJ').textContent='Cara presensi';$('pI').textContent=PANDUAN;return;
+  }
+  pi%=list.length;const x=list[pi],pen=x.prioritas==='PENTING';
+  b.classList.toggle('penting',pen);
+  const tag=$('pTag');tag.replaceChildren();
+  if(pen){const e=document.createElement('span');e.className='tag';e.textContent='PENTING';tag.append(e);}
+  $('pNo').textContent=list.length>1?`${pi+1}/${list.length}`:'';
+  $('pJ').textContent=x.judul||'';$('pJ').hidden=!x.judul;
+  $('pI').textContent=x.isi;
+  $('pDots').replaceChildren(...(list.length>1?list.map((_,i)=>{const d=document.createElement('i');if(i===pi)d.className='on';return d;}):[]));
+}
+async function muatPgm(){
+  if(!navigator.onLine)return;
+  try{
+    const j=await post({action:'pengumuman_mesin'});
+    if(j.status==='success'&&Array.isArray(j.item)){
+      const n=wib(now());
+      pgm={item:j.item,dimuat:`${n.hour}:${n.minute}`};ls.set(PK,pgm);pi=0;renderPgm();
+    }   // kunci salah atau galat lain: diam, tetap pakai salinan lama atau panduan
+  }catch(e){}
 }
 
 /* ---------- Pemindai kamera ---------- */
@@ -230,21 +309,26 @@ async function init(){
   }catch(e){$('camMsg').textContent='Kamera tidak dapat dibuka: '+(e.message||e)+'. Izinkan akses kamera, lalu muat ulang halaman.';}
 }
 
-/* ---------- Mode, jaringan, layar tetap menyala ---------- */
+/* ---------- Mode cadangan v1 (hapus pada Fase 8) ---------- */
 function setMode(m){
   mode=m;localStorage.setItem('sicoba_mode',m);
   document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-checked',b.dataset.mode===m));
-  $('ketWrap').hidden=!(m==='IZIN_KELUAR'||m==='KEMBALI_DINAS');
+  $('ket').hidden=!DINAS.includes(m);
 }
+function bukaCad(buka){$('cad').hidden=!buka;$('btnCad').setAttribute('aria-expanded',buka);}
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-setMode(JENIS[mode]?mode:'MASUK');
-$('btnKunci').onclick=()=>{const k=prompt('Masukkan kunci mesin (sama dengan MESIN_KEY di Apps Script):',localStorage.getItem('sicoba_mesin_key')||'');if(k!==null){localStorage.setItem('sicoba_mesin_key',k.trim());flush();}};
-function net(){const b=$('bNet'),o=navigator.onLine;b.textContent=o?'Terhubung':'Offline';b.className=o?'good':'bad';if(o){flush();sinkron();}}
+$('btnCad').onclick=()=>bukaCad($('cad').hidden);
+setMode(JN[mode]?mode:'MASUK');
+
+/* ---------- Kunci mesin, jaringan, layar tetap menyala ---------- */
+$('btnKunci').onclick=()=>{const k=prompt('Masukkan kunci mesin (sama dengan MESIN_KEY di Apps Script):',kunci());if(k!==null){localStorage.setItem('sicoba_mesin_key',k.trim());flush();muatPgm();}};
+function net(){const b=$('bNet'),o=navigator.onLine;b.textContent=o?'Terhubung':'Offline';b.className=o?'good':'bad';if(o){flush();sinkron();muatPgm();}}
 addEventListener('online',net);addEventListener('offline',net);
 async function wake(){try{await navigator.wakeLock.request('screen');}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();});
 
 tick();setInterval(tick,250);
+renderPgm();setInterval(()=>{pi++;renderPgm();},PGM_GANTI);setInterval(muatPgm,PGM_REFRESH);
 net();badgeQ();wake();
 setInterval(sinkron,6e5);setInterval(flush,3e4);
 addEventListener('load',()=>{init();setTimeout(()=>{if(!started)$('camMsg').textContent='Pustaka pemindai gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.';},8000);});
