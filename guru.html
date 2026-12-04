@@ -12,6 +12,8 @@ KONTRAK API (POST JSON, Content-Type text/plain). Respons: {status:"success"|"er
  daftar_siswa   {token,kelas}  -> {siswa:[{nis,nama}]}
  simpan_sesi    {niy,id_jadwal,tanggal:"dd-mm-yyyy",mata_pelajaran,kelas,materi_note,waktu_tutup,
                  siswa:[{nis,nama,status:"HADIR|IZIN|SAKIT|ALPA|BOLOS_JAM_AKHIR",waktu_masuk,waktu_keluar}], client_id}
+ riwayat_guru   {token}  -> {tanggal,jumlah,terakhir:{jenis,waktu_mesin},log:[{jenis,waktu_mesin,waktu_qr,keterangan,status_validasi}]}
+QR guru v2 (Base64): NIY|Nama|JENIS|dd:mm:yy|hh:mm:ss|Keterangan   (keterangan wajib untuk IZIN_KELUAR dan KEMBALI_DINAS)
 -->
 <style>
 :root{--bg:#f2f5f1;--card:#fff;--ink:#12251d;--mute:#56685f;--line:#d5ded8;--green:#0e5a43;--gold:#c9a227;--ok:#1b7f4f;--warn:#9a6a00;--err:#b3261e;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -47,6 +49,17 @@ button{font:inherit;cursor:pointer}
 .sw small{display:block;color:var(--mute)}
 .sw select{padding:8px}
 .sw.h b{color:var(--ok)}
+#kartuQR{border:3px solid var(--jc,var(--line))}
+.ban{background:var(--jc,var(--green));color:#fff;font-weight:800;font-size:1.15rem;text-align:center;padding:10px;border-radius:8px;margin-bottom:8px}
+.jn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.jn button{min-height:62px;padding:8px;border:2px solid var(--line);border-bottom:5px solid var(--jc);border-radius:10px;background:var(--card);color:var(--ink);font-weight:700}
+.jn button[aria-checked=true]{background:var(--jc);border-color:var(--jc);color:#fff}
+.jn small{display:block;font-weight:400;font-size:.75rem;opacity:.85}
+ol{list-style:none;margin:0;padding:0}
+.rw{display:grid;grid-template-columns:4.6rem 1fr auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.rw time{font-variant-numeric:tabular-nums;color:var(--mute)}
+.rw small{display:block;color:var(--mute)}
+.rw .tt{color:var(--warn);font-size:.8rem}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -71,8 +84,27 @@ button{font:inherit;cursor:pointer}
   </div>
 
   <div id="pQR">
-    <div class="card"><div id="qr"></div><div id="jamQ">--:--:--</div><p class="c" id="tglQ"></p>
-    <p class="c">Tunjukkan ke mesin presensi. QR berubah tiap detik dan berlaku 60 detik.</p></div>
+    <div class="jn" role="radiogroup" aria-label="Jenis presensi">
+      <button type="button" role="radio" data-j="MASUK">Masuk kerja</button>
+      <button type="button" role="radio" data-j="PULANG">Pulang kerja</button>
+      <button type="button" role="radio" data-j="IZIN_KELUAR">Izin dinas luar<small>keluar sekolah</small></button>
+      <button type="button" role="radio" data-j="KEMBALI_DINAS">Selesai dinas luar<small>kembali ke sekolah</small></button>
+    </div>
+    <div id="ketWrap" hidden><label for="ket">Nomor surat tugas atau keterangan (wajib)</label><input id="ket" maxlength="40" autocomplete="off"><div class="c" id="ketSisa" style="text-align:left"></div></div>
+    <div class="card" id="kartuQR" style="margin-top:12px">
+      <div class="ban" id="ban"></div>
+      <div id="qr"></div>
+      <div class="msg" id="qrMsg" role="alert"></div>
+      <div id="jamQ">--:--:--</div><p class="c" id="tglQ"></p>
+      <p class="c">Tunjukkan ke mesin presensi. QR berubah tiap detik dan berlaku 60 detik.</p>
+    </div>
+    <h2>Riwayat hari ini</h2>
+    <div class="card">
+      <strong id="riwSum"></strong>
+      <ol id="riwList"></ol>
+      <div class="c" id="riwInfo" style="text-align:left;margin-top:8px"></div>
+      <button class="btn sec" id="btnRiw" type="button">Perbarui</button>
+    </div>
   </div>
 
   <div id="pKelas" hidden>
@@ -128,13 +160,85 @@ $('btnLogin').onclick=async()=>{
   catch(e){setMsg($('msgLogin'),e.message);}
   $('btnLogin').disabled=false;
 };
-$('btnKeluar').onclick=()=>{if(S&&!confirm('Sesi kelas yang belum ditutup akan hilang. Keluar?'))return;localStorage.removeItem('sicoba_guru');localStorage.removeItem('sicoba_sesi');location.reload();};
+$('btnKeluar').onclick=()=>{if(S&&!confirm('Sesi kelas yang belum ditutup akan hilang. Keluar?'))return;['sicoba_guru','sicoba_sesi','sicoba_riw','sicoba_ket','sicoba_tampil'].forEach(k=>localStorage.removeItem(k));location.reload();};
 
-/* ---------- QR presensi guru (offline) ---------- */
+/* ---------- QR presensi guru v2 (offline): jenis + keterangan tertanam di QR ---------- */
+const JN={MASUK:{t:'MASUK KERJA',c:'#1b7f4f'},PULANG:{t:'PULANG KERJA',c:'#1a5fb4'},IZIN_KELUAR:{t:'IZIN DINAS LUAR',c:'#b45309'},KEMBALI_DINAS:{t:'SELESAI DINAS LUAR',c:'#7b3fa0'}};
+const DINAS=['IZIN_KELUAR','KEMBALI_DINAS'];
+const bersih=(s,m)=>String(s||'').replace(/\|/g,' ').replace(/\s+/g,' ').trim().slice(0,m);
+const hariKey=()=>{const n=wib();return `${n.day}-${n.month}-${n.year}`;};
+let jenis='MASUK',disentuh=false,qrW=0,K=ls.get('sicoba_ket',{}),TP=ls.get('sicoba_tampil',{}),RW=ls.get('sicoba_riw',null),riwAt=0,riwBusy=false;
+if(K.tgl!==hariKey())K={tgl:hariKey()};
+
+function saran(){   // jenis berikutnya: riwayat server (online) lalu catatan lokal (offline)
+  const h=hariKey();let t=null;
+  if(RW&&RW.tanggal===h)t=RW.terakhir?RW.terakhir.jenis:null;else if(TP.tgl===h)t=TP.jenis;
+  return {MASUK:'PULANG',IZIN_KELUAR:'KEMBALI_DINAS',KEMBALI_DINAS:'PULANG',PULANG:'PULANG'}[t]||'MASUK';
+}
+function pilih(j){
+  jenis=j;
+  document.querySelectorAll('.jn button').forEach(b=>b.setAttribute('aria-checked',b.dataset.j===j));
+  const d=DINAS.includes(j);$('ketWrap').hidden=!d;
+  if(d){if(!K[j]&&j==='KEMBALI_DINAS'&&K.IZIN_KELUAR)K[j]=K.IZIN_KELUAR;$('ket').value=K[j]||'';ls.set('sicoba_ket',K);ketSisa();}
+  tickQR();
+}
+function ketSisa(){$('ketSisa').textContent=`${40-bersih($('ket').value,40).length} karakter tersisa`;}
+function cekHari(){
+  if(K.tgl===hariKey())return;
+  K={tgl:hariKey()};ls.set('sicoba_ket',K);disentuh=false;RW=null;
+  pilih(saran());muatRiwayat();
+}
+function buatQR(txt){
+  if(!window.QRCode)return;
+  const w=txt.length>90?280:240;
+  if(!window.__qr||qrW!==w){$('qr').replaceChildren();window.__qr=new QRCode($('qr'),{text:txt,width:w,height:w,correctLevel:QRCode.CorrectLevel.M});qrW=w;}
+  else window.__qr.makeCode(txt);
+}
 function tickQR(){
-  const n=wib(),txt=b64(`${P.niy}|${P.nama}|${n.day}:${n.month}:${n.year.slice(2)}|${jamStr(n)}`);
-  if(window.QRCode){if(!qrObj)qrObj=new QRCode($('qr'),{text:txt,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});else qrObj.makeCode(txt);}
+  cekHari();
+  const n=wib(),d=DINAS.includes(jenis),ket=d?bersih($('ket').value,40):'',ok=!d||ket.length>=3;
+  $('ban').textContent=JN[jenis].t;$('kartuQR').style.setProperty('--jc',JN[jenis].c);
+  $('qr').hidden=!ok;$('qrMsg').textContent=ok?'':'Isi nomor surat tugas atau alasan dinas luar (minimal 3 karakter) agar QR muncul.';
+  if(ok){
+    buatQR(b64([P.niy,bersih(P.nama,40),jenis,`${n.day}:${n.month}:${n.year.slice(2)}`,jamStr(n),ket].join('|')));
+    if(TP.jenis!==jenis||TP.tgl!==hariKey()){TP={tgl:hariKey(),jenis};ls.set('sicoba_tampil',TP);}
+  }
   $('jamQ').textContent=jamStr(n);$('tglQ').textContent=tglFmt.format(Date.now());
+}
+
+/* ---------- Riwayat hari ini (dari server) ---------- */
+function renderRiw(info){
+  const ini=RW&&RW.tanggal===hariKey()?RW:null;
+  $('riwList').replaceChildren(...(ini?ini.log:[]).map(x=>{
+    const li=document.createElement('li');li.className='rw';
+    const t=document.createElement('time');t.textContent=x.waktu_mesin;
+    const m=document.createElement('div'),b=document.createElement('b'),k=document.createElement('small');
+    b.textContent=(JN[x.jenis]||{}).t||x.jenis;k.textContent=x.keterangan||'';m.append(b);if(x.keterangan)m.append(k);
+    const s=document.createElement('span');s.className='tt';s.textContent=x.status_validasi==='VALID_TERTUNDA'?'Tertunda':'';
+    li.append(t,m,s);return li;
+  }));
+  $('riwSum').textContent=!ini?'Riwayat belum dimuat.':ini.terakhir?`Terakhir tercatat: ${(JN[ini.terakhir.jenis]||{}).t||ini.terakhir.jenis} pukul ${ini.terakhir.waktu_mesin}`:'Belum ada presensi tercatat hari ini.';
+  $('riwInfo').textContent=(info?info+' ':'')+(ini&&ini.dimuat?`Dimuat pukul ${ini.dimuat}. `:'')+'Presensi baru bisa tertunda bila mesin sedang offline.';
+}
+async function muatRiwayat(manual){
+  if(riwBusy)return;
+  if(Date.now()-riwAt<10000){if(manual)renderRiw('Tunggu beberapa detik sebelum memperbarui lagi.');return;}
+  if(!navigator.onLine){renderRiw('Offline, menampilkan data tersimpan.');return;}
+  riwBusy=true;riwAt=Date.now();
+  try{
+    const j=await api({action:'riwayat_guru',token:P.token});
+    RW={tanggal:j.tanggal,jumlah:j.jumlah,terakhir:j.terakhir,log:j.log||[],dimuat:jamStr(wib())};ls.set('sicoba_riw',RW);
+    renderRiw();if(!disentuh)pilih(saran());
+  }catch(e){renderRiw(e.kode==='auth'?'Sesi berakhir, keluar akun lalu masuk lagi untuk melihat riwayat.':e.net?'Tidak ada koneksi, menampilkan data tersimpan.':e.message);}
+  riwBusy=false;
+}
+function initQR(){
+  document.querySelectorAll('.jn button').forEach(b=>{b.style.setProperty('--jc',JN[b.dataset.j].c);b.onclick=()=>{disentuh=true;pilih(b.dataset.j);};});
+  $('ket').addEventListener('input',()=>{K[jenis]=bersih($('ket').value,40);ls.set('sicoba_ket',K);ketSisa();tickQR();});
+  $('btnRiw').onclick=()=>muatRiwayat(true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)muatRiwayat();});
+  addEventListener('online',()=>muatRiwayat());
+  pilih(saran());renderRiw();muatRiwayat();
 }
 
 /* ---------- Jadwal ---------- */
@@ -226,7 +330,7 @@ function tab(k){$('pQR').hidden=k!=='qr';$('pKelas').hidden=k!=='kelas';$('tQR')
 $('tQR').onclick=()=>tab('qr');$('tKelas').onclick=()=>tab('kelas');
 function tampilApp(){
   $('vLogin').hidden=true;$('vApp').hidden=false;$('nm').textContent=P.nama;$('niyTxt').textContent='NIY '+P.niy;
-  tickQR();setInterval(tickQR,1000);renderJadwal();setInterval(()=>{if(!S)renderJadwal();},30000);
+  initQR();setInterval(tickQR,1000);renderJadwal();setInterval(()=>{if(!S)renderJadwal();},30000);
   if(S){tab('kelas');tampilSesi();}
   flush();addEventListener('online',flush);
 }
