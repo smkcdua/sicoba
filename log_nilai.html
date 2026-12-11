@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Log Nilai – SICOBA</title>
+<meta name="theme-color" content="#0e5a43">
+<link rel="manifest" href="manifest.json">
+<!-- Memakai login Aplikasi Guru. API: log_nilai (lihat Nilai.gs). Hanya online. -->
+<style>
+:root{--bg:#f2f5f1;--card:#fff;--ink:#12251d;--mute:#56685f;--line:#d5ded8;--green:#0e5a43;--gold:#c9a227;--ok:#1b7f4f;--warn:#9a6a00;--err:#b3261e;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1612;--card:#15231c;--ink:#e6efe9;--mute:#98aca1;--line:#27392f;--green:#36b583;--ok:#4cc98d;--warn:#e0a82e;--err:#ff8a80}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);min-height:100vh;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:620px;margin:0 auto;padding:16px}
+h1{margin:8px 0 2px;font-size:1.8rem;color:var(--green);letter-spacing:-.02em}
+a{color:var(--green);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+label:first-child{margin-top:0}
+input,select{width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+.btn{width:100%;padding:14px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;border-bottom:4px solid var(--gold)}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mute{color:var(--mute);font-size:.88rem}
+.dua{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.dua:first-child{margin-top:0}
+.msg{min-height:1.2em;margin:6px 0;font-size:.9rem;color:var(--err)}
+.msg:empty{min-height:0;margin:0}
+.msg.ok{color:var(--ok)}.msg.warn{color:var(--warn)}
+.tag{display:inline-block;padding:1px 8px;border:1px solid currentColor;border-radius:99px;font-size:.72rem;font-weight:700}
+.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}.err-t{color:var(--err)}.mute-t{color:var(--mute)}
+.stat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.stat div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center}
+.stat b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums;color:var(--green)}
+.stat span{font-size:.72rem;color:var(--mute)}
+.sw{display:grid;grid-template-columns:1fr 5.5rem;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border-bottom:0}
+.sw b{display:block;font-size:.95rem}
+.sw small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute);margin-top:3px}
+.nl{text-align:center;font-size:1.25rem!important;font-weight:700;padding:9px 4px!important;font-variant-numeric:tabular-nums}
+.sw.ubah .nl{border:2px solid var(--gold)}
+.sw .nl[aria-invalid=true]{border:2px solid var(--err);color:var(--err)}
+details,.sw .ket{grid-column:1/-1}
+summary{font-size:.82rem;color:var(--mute);cursor:pointer;padding:2px 0}
+details div{display:grid;gap:8px;margin-top:6px}
+.ket{font-size:.8rem;color:var(--warn)}
+.ket:empty{display:none}
+.bawah{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0));border-top:1px solid var(--line)}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}
+.menu a{padding:10px 4px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font-size:.92rem}
+.menu a[aria-current=page]{background:var(--green);border-color:var(--green);color:#fff}
+[hidden]{display:none!important}
+.kartu{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start}
+.kartu b{font-size:.95rem}
+.kartu .besar{font-size:1.6rem;font-weight:800;text-align:right;color:var(--green);font-variant-numeric:tabular-nums;line-height:1.1}
+.kartu .kanan{grid-row:span 2;text-align:right}
+.kartu .penuh{grid-column:1/-1}
+.baris{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.lima{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:8px;text-align:center}
+.lima div{border:1px solid var(--line);border-radius:8px;padding:4px 0}
+.lima b{display:block;font-variant-numeric:tabular-nums}
+.lima span{font-size:.68rem;color:var(--mute)}
+.btn.sec{background:none;color:var(--green);border:1px solid var(--green);margin-bottom:12px}
+.teks{background:none;border:0;padding:8px 0 0;color:var(--mute);text-decoration:underline}
+.cek{display:flex;gap:8px;align-items:center;color:var(--ink);margin:0 0 12px;font-size:.95rem}
+.cek input{width:auto}
+</style>
+</head>
+<body>
+<main>
+  <a href="guru.html">‹ Aplikasi guru</a>
+  <h1>Log nilai</h1>
+  <p class="mute" id="nm" style="margin:0"></p>
+  <nav class="menu" aria-label="Menu nilai"><a href="input_nilai.html">Input</a><a href="log_nilai.html" aria-current="page">Log</a><a href="rekap_nilai.html">Rekap</a></nav>
+
+  <div class="card">
+    <div class="dua">
+      <div><label for="dari">Dari tanggal</label><input type="date" id="dari"></div>
+      <div><label for="sampai">Sampai tanggal</label><input type="date" id="sampai"></div>
+    </div>
+    <div class="dua">
+      <div><label for="kelas">Kelas</label><select id="kelas"><option value="">Semua kelas</option></select></div>
+      <div><label for="jenis">Jenis</label><select id="jenis"><option value="">Semua jenis</option></select></div>
+    </div>
+    <label for="mapel">Mata pelajaran</label><select id="mapel"><option value="">Semua mata pelajaran</option></select>
+    <button class="teks" id="btnReset" type="button">Hapus filter</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="card" id="masuk" hidden>
+    <strong>Sesi login berakhir</strong>
+    <p class="mute">Masukkan PIN untuk melanjutkan.</p>
+    <label for="pin">PIN akses</label><input id="pin" type="password" autocomplete="current-password">
+    <button class="btn" id="btnMasuk" type="button" style="margin-top:12px">Masuk lagi</button>
+    <div class="msg" id="msgMasuk" role="alert"></div>
+  </div>
+
+  <div id="isi" hidden>
+    <input id="cari" type="search" placeholder="Cari nama atau NIS" aria-label="Cari nama atau NIS" style="margin-bottom:8px">
+    <p class="mute" id="jumlah" style="margin:0 0 8px"></p>
+    <button class="btn sec" id="btnCsv" type="button">Unduh CSV</button>
+    <div id="daftar"></div>
+    <button class="btn sec" id="btnLagi" type="button">Tampilkan lebih banyak</button>
+  </div>
+</main>
+
+<script>
+const API_URL='https://script.google.com/macros/s/AKfycbwmPW04DDR6oNi6DqBQvdh9Br0ofdwj36iGr-qBUbY2bYxUOLuYG3wXwX6RSvlZ3twYbw/exec';
+const $=id=>document.getElementById(id);
+const el=(tag,props,...anak)=>{const e=Object.assign(document.createElement(tag),props);e.append(...anak);return e;};
+const setMsg=(id,t,jenis)=>{const m=$(id);m.textContent=t;m.className='msg'+(jenis?' '+jenis:'');};
+const fmt=n=>n===null||n===undefined?'–':n.toLocaleString('id-ID');
+let P=null,urut=0;
+try{P=JSON.parse(localStorage.getItem('sicoba_guru'));}catch(e){}
+
+async function api(body){
+  let j;
+  try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});j=await r.json();}
+  catch(e){throw new Error('Tidak ada koneksi internet. Halaman ini perlu online.');}
+  if(j.status!=='success'){
+    const x=new Error(j.message==='Aksi tidak dikenal'?'Server belum diperbarui. Pasang Nilai.gs lalu deploy versi baru.':j.message||'Permintaan ditolak server');
+    x.kode=j.kode;throw x;
+  }
+  return j;
+}
+function isiPilihan(id,list,semua){
+  const s=$(id),v=s.value;
+  s.replaceChildren(new Option(semua,''),...list.map(x=>new Option(x,x)));
+  s.value=list.includes(v)?v:'';
+}
+// CSV untuk Excel berbahasa Indonesia: pemisah titik koma, desimal koma.
+function unduhCSV(nama,judul,baris){
+  const sel=v=>{
+    if(typeof v==='number')return String(v).replace('.',',');
+    let t=String(v??'');if(/^[=+\-@]/.test(t))t="'"+t;
+    return '"'+t.replace(/"/g,'""')+'"';
+  };
+  const isi='﻿'+[judul,...baris].map(r=>r.map(sel).join(';')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([isi],{type:'text/csv;charset=utf-8'}));
+  el('a',{href:url,download:nama}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+/* ---------- Masuk ulang ---------- */
+function mintaPin(){setMsg('msg','');$('isi').hidden=true;$('masuk').hidden=false;$('pin').value='';$('pin').focus();}
+$('btnMasuk').onclick=async()=>{
+  if(!$('pin').value)return setMsg('msgMasuk','Isi PIN.');
+  $('btnMasuk').disabled=true;setMsg('msgMasuk','Memeriksa…','ok');
+  try{
+    const j=await api({action:'login_guru',niy:P.niy,pin:$('pin').value});
+    P={...P,nama:j.nama,token:j.token,jadwal:j.jadwal||[]};localStorage.setItem('sicoba_guru',JSON.stringify(P));
+    setMsg('msgMasuk','');$('masuk').hidden=true;muat();
+  }catch(e){setMsg('msgMasuk',e.message);}
+  $('btnMasuk').disabled=false;
+};
+$('pin').onkeydown=e=>{if(e.key==='Enter')$('btnMasuk').click();};
+
+
+/* ---------- Log nilai ---------- */
+const HADIR={HADIR:'Hadir',IZIN:'Izin',SAKIT:'Sakit',ALPA:'Alpa',BOLOS_JAM_AKHIR:'Bolos jam akhir','BELUM PRESENSI':'Belum presensi'};
+let data=null,tampilSampai=100;
+const tglApi=v=>v?v.split('-').reverse().join('-'):'';
+
+async function muat(){
+  const no=++urut;$('isi').hidden=true;data=null;
+  const dari=$('dari').value,sampai=$('sampai').value;
+  if(dari&&sampai&&dari>sampai)return setMsg('msg','Tanggal awal melewati tanggal akhir.','warn');
+  setMsg('msg','Memuat log nilai…','ok');
+  try{
+    const j=await api({action:'log_nilai',token:P.token,tanggal_awal:tglApi(dari),tanggal_akhir:tglApi(sampai),
+      kelas:$('kelas').value,mapel:$('mapel').value,jenis:$('jenis').value});
+    if(no!==urut)return;
+    data=j;
+    isiPilihan('kelas',j.pilihan.kelas,'Semua kelas');
+    isiPilihan('mapel',j.pilihan.mapel,'Semua mata pelajaran');
+    isiPilihan('jenis',j.pilihan.jenis,'Semua jenis');
+    setMsg('msg','');$('isi').hidden=false;tampilSampai=100;gambar();
+  }catch(e){
+    if(no!==urut)return;
+    if(e.kode==='auth')return mintaPin();
+    setMsg('msg',e.message);
+  }
+}
+const tersaring=()=>{const q=$('cari').value.trim().toLowerCase();return data.log.filter(x=>(x.nama+' '+x.nis).toLowerCase().includes(q));};
+
+function kartu(x){
+  const tag=(t,w)=>el('span',{className:'tag '+w,textContent:t});
+  const baris=el('div',{className:'baris penuh'},tag(x.jenis,'mute-t'),tag(HADIR[x.status_hadir]||x.status_hadir||'–','mute-t'));
+  // Ubah hanya untuk jadwal milik sendiri (halaman input memakai daftar jadwal guru).
+  if((P.jadwal||[]).some(j=>j.id_jadwal===x.id_jadwal)){
+    const q=new URLSearchParams({jadwal:x.id_jadwal,tgl:x.tanggal,jenis:x.jenis,nis:x.nis});
+    baris.append(el('a',{href:'input_nilai.html?'+q,textContent:'Ubah',style:'margin-left:auto;font-size:.88rem'}));
+  }
+  const c=el('div',{className:'card kartu'},
+    el('div',{},el('b',{textContent:x.nama}),el('div',{className:'mute',textContent:`${x.nis} · ${x.kelas} · ${x.tanggal}`})),
+    el('div',{className:'kanan'},el('div',{className:'besar',textContent:fmt(x.nilai)}),
+      x.status_ketuntasan?tag(x.status_ketuntasan==='TUNTAS'?'Tuntas':'Belum tuntas',x.status_ketuntasan==='TUNTAS'?'ok-t':'err-t'):''),
+    el('div',{className:'mute',textContent:x.mata_pelajaran}),
+    baris);
+  if(x.catatan)c.append(el('div',{className:'penuh',textContent:'Catatan: '+x.catatan,style:'font-size:.88rem;margin-top:6px'}));
+  c.append(el('div',{className:'mute penuh',textContent:`Diinput ${x.waktu_input||'–'}`+(x.niy_guru!==P.niy&&x.nama_guru?`, jadwal ${x.nama_guru}`:''),style:'font-size:.75rem;margin-top:6px'}));
+  return c;
+}
+function gambar(){
+  const list=tersaring();
+  $('jumlah').textContent=`${list.length} entri`+(data.jumlah>data.log.length?` (hanya ${data.log.length} terbaru dari ${data.jumlah}; persempit filter untuk melihat yang lama)`:'')+`. KKM ${data.kkm}.`;
+  $('daftar').replaceChildren(...(list.length?list.slice(0,tampilSampai).map(kartu):[el('p',{className:'mute',textContent:'Tidak ada data nilai untuk pilihan ini.'})]));
+  $('btnLagi').hidden=list.length<=tampilSampai;
+  $('btnCsv').hidden=!list.length;
+}
+$('btnLagi').onclick=()=>{tampilSampai+=100;gambar();};
+$('cari').oninput=()=>{tampilSampai=100;gambar();};
+$('btnCsv').onclick=()=>unduhCSV('log_nilai.csv',
+  ['Tanggal','Waktu Input','Kelas','Mata Pelajaran','Jenis','NIS','Nama','Kehadiran','Nilai','Ketuntasan','Catatan','Guru'],
+  tersaring().map(x=>[x.tanggal,x.waktu_input,x.kelas,x.mata_pelajaran,x.jenis,x.nis,x.nama,x.status_hadir,x.nilai,x.status_ketuntasan,x.catatan,x.nama_guru]));
+['dari','sampai','kelas','mapel','jenis'].forEach(id=>$(id).onchange=muat);
+$('btnReset').onclick=()=>{['dari','sampai','kelas','mapel','jenis','cari'].forEach(id=>$(id).value='');muat();};
+
+if(!P)location.replace('guru.html');
+else{$('nm').textContent=`${P.nama}, NIY ${P.niy}`;muat();}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
