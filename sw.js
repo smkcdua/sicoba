@@ -3,9 +3,9 @@
    - Pustaka CDN (QR): cache-first agar QR tetap dibuat tanpa internet
    - API Apps Script: tidak pernah di-cache; antrian offline ditangani oleh masing-masing aplikasi
    Naikkan VERSI jika daftar ASET atau URL CDN berubah. */
-const VERSI = 'sicoba-v2';
+const VERSI = 'sicoba-v3';
 const ASET = [
-  './', './index.html', './guru.html', './input_nilai.html', './siswa.html', './mesin.html',
+  './', './index.html', './guru.html', './input_nilai.html', './log_nilai.html', './rekap_nilai.html', './siswa.html', './mesin.html',
   './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png'
 ];
 const CDN = [
