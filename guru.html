@@ -28,7 +28,10 @@ button{font:inherit;cursor:pointer}
 .btn{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;border-bottom:4px solid var(--gold)}
 .btn.sec{background:none;color:var(--green);border:1px solid var(--green)}
 .btn:disabled{opacity:.5}
-a.btn{display:block;text-align:center;text-decoration:none;margin:0 0 12px}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}
+.menu a{padding:10px 4px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font-size:.92rem}
+.menu a[aria-current=page]{background:var(--green);border-color:var(--green);color:#fff}
+.menu a{font-weight:700;color:var(--green);border-color:var(--green)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .top button{background:none;border:0;color:var(--mute);text-decoration:underline}
@@ -70,7 +73,7 @@ a.btn{display:block;text-align:center;text-decoration:none;margin:0 0 12px}
     <button role="tab" id="tQR" aria-selected="true">QR presensi saya</button>
     <button role="tab" id="tKelas" aria-selected="false">Kelas hari ini</button>
   </div>
-  <a class="btn sec" id="lNilai" href="input_nilai.html">Input nilai siswa</a>
+  <nav class="menu" id="menuNilai" aria-label="Menu nilai"><a href="input_nilai.html">Input nilai</a><a href="log_nilai.html">Log nilai</a><a href="rekap_nilai.html">Rekap nilai</a></nav>
 
   <div id="pQR">
     <div class="card"><div id="qr"></div><div id="jamQ">--:--:--</div><p class="c" id="tglQ"></p>
@@ -226,7 +229,7 @@ async function flush(){
 /* ---------- Tampilan ---------- */
 function tab(k){$('pQR').hidden=k!=='qr';$('pKelas').hidden=k!=='kelas';$('tQR').setAttribute('aria-selected',k==='qr');$('tKelas').setAttribute('aria-selected',k==='kelas');if(k==='kelas')renderJadwal();}
 $('tQR').onclick=()=>tab('qr');$('tKelas').onclick=()=>tab('kelas');
-$('lNilai').onclick=e=>{if(S&&!confirm('Sesi kelas masih terbuka. Daftar hadir tersimpan, tetapi catatan jurnal yang sudah diketik akan hilang. Pindah ke input nilai?'))e.preventDefault();};
+$('menuNilai').onclick=e=>{if(S&&e.target.closest('a')&&!confirm('Sesi kelas masih terbuka. Daftar hadir tersimpan, tetapi catatan jurnal yang sudah diketik akan hilang. Pindah ke menu nilai?'))e.preventDefault();};
 function tampilApp(){
   $('vLogin').hidden=true;$('vApp').hidden=false;$('nm').textContent=P.nama;$('niyTxt').textContent='NIY '+P.niy;
   tickQR();setInterval(tickQR,1000);renderJadwal();setInterval(()=>{if(!S)renderJadwal();},30000);
