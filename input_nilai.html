@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Input Nilai – SICOBA</title>
+<meta name="theme-color" content="#0e5a43">
+<link rel="manifest" href="manifest.json">
+<!-- Memakai login Aplikasi Guru (localStorage "sicoba_guru"). API: form_nilai, simpan_nilai (lihat Nilai.gs). -->
+<style>
+:root{--bg:#f2f5f1;--card:#fff;--ink:#12251d;--mute:#56685f;--line:#d5ded8;--green:#0e5a43;--gold:#c9a227;--ok:#1b7f4f;--warn:#9a6a00;--err:#b3261e;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1612;--card:#15231c;--ink:#e6efe9;--mute:#98aca1;--line:#27392f;--green:#36b583;--ok:#4cc98d;--warn:#e0a82e;--err:#ff8a80}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);min-height:100vh;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:620px;margin:0 auto;padding:16px}
+h1{margin:8px 0 2px;font-size:1.8rem;color:var(--green);letter-spacing:-.02em}
+a{color:var(--green);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+label:first-child{margin-top:0}
+input,select{width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+.btn{width:100%;padding:14px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;border-bottom:4px solid var(--gold)}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mute{color:var(--mute);font-size:.88rem}
+.dua{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.msg{min-height:1.2em;margin:6px 0;font-size:.9rem;color:var(--err)}
+.msg:empty{min-height:0;margin:0}
+.msg.ok{color:var(--ok)}.msg.warn{color:var(--warn)}
+.tag{display:inline-block;padding:1px 8px;border:1px solid currentColor;border-radius:99px;font-size:.72rem;font-weight:700}
+.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}.err-t{color:var(--err)}.mute-t{color:var(--mute)}
+.stat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.stat div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center}
+.stat b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums;color:var(--green)}
+.stat span{font-size:.72rem;color:var(--mute)}
+.sw{display:grid;grid-template-columns:1fr 5.5rem;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border-bottom:0}
+.sw b{display:block;font-size:.95rem}
+.sw small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute);margin-top:3px}
+.nl{text-align:center;font-size:1.25rem!important;font-weight:700;padding:9px 4px!important;font-variant-numeric:tabular-nums}
+.sw.ubah .nl{border:2px solid var(--gold)}
+.sw .nl[aria-invalid=true]{border:2px solid var(--err);color:var(--err)}
+details,.sw .ket{grid-column:1/-1}
+summary{font-size:.82rem;color:var(--mute);cursor:pointer;padding:2px 0}
+details div{display:grid;gap:8px;margin-top:6px}
+.ket{font-size:.8rem;color:var(--warn)}
+.ket:empty{display:none}
+.bawah{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0));border-top:1px solid var(--line)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <a href="guru.html">‹ Aplikasi guru</a>
+  <h1>Input nilai</h1>
+  <p class="mute" id="nm" style="margin:0 0 12px"></p>
+
+  <div class="card">
+    <label for="jadwal">Jadwal mengajar</label>
+    <select id="jadwal"></select>
+    <div class="dua">
+      <div><label for="tgl">Tanggal sesi</label><input type="date" id="tgl"></div>
+      <div><label for="jenis">Jenis penilaian</label>
+        <select id="jenis"><option>Tugas</option><option>Ulangan Harian</option><option>Praktik</option><option>UTS</option><option>UAS</option></select></div>
+    </div>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="card" id="masuk" hidden>
+    <strong>Sesi login berakhir</strong>
+    <p class="mute">Isian Anda tetap tersimpan di HP ini. Masukkan PIN untuk melanjutkan.</p>
+    <label for="pin">PIN akses</label><input id="pin" type="password" autocomplete="current-password">
+    <button class="btn" id="btnMasuk" type="button" style="margin-top:12px">Masuk lagi</button>
+    <div class="msg" id="msgMasuk" role="alert"></div>
+  </div>
+
+  <div id="isi" hidden>
+    <div class="card">
+      <strong id="info"></strong>
+      <div class="mute" id="sub" style="margin:4px 0"></div>
+      <span class="tag" id="status"></span>
+      <div class="mute" id="materi" style="margin-top:6px"></div>
+    </div>
+    <div class="stat">
+      <div><b id="sTotal">0</b><span>Terisi</span></div>
+      <div><b id="sHadir">0</b><span>Hadir</span></div>
+      <div><b id="sRata">-</b><span>Rata-rata</span></div>
+      <div><b id="sTuntas">-</b><span>Tuntas</span></div>
+    </div>
+    <input id="cari" type="search" placeholder="Cari nama atau NIS" aria-label="Cari nama atau NIS" style="margin-bottom:12px">
+    <div class="card" id="daftar"></div>
+    <div class="bawah">
+      <div class="msg" id="msgSimpan" role="alert"></div>
+      <button class="btn" id="btnSimpan" type="button">Simpan nilai</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const API_URL='https://script.google.com/macros/s/AKfycbwmPW04DDR6oNi6DqBQvdh9Br0ofdwj36iGr-qBUbY2bYxUOLuYG3wXwX6RSvlZ3twYbw/exec';
+const TZ='Asia/Jakarta',$=id=>document.getElementById(id);
+const HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const STATUS={HADIR:['Hadir','ok-t'],IZIN:['Izin','warn-t'],SAKIT:['Sakit','warn-t'],ALPA:['Alpa','err-t'],BOLOS_JAM_AKHIR:['Bolos jam akhir','err-t']};
+const ls={
+  get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}},
+  del:k=>{try{localStorage.removeItem(k);}catch(e){}}
+};
+const el=(tag,props,...anak)=>{const e=Object.assign(document.createElement(tag),props);e.append(...anak);return e;};
+const setMsg=(id,t,jenis)=>{const m=$(id);m.textContent=t;m.className='msg'+(jenis?' '+jenis:'');};
+
+let P=ls.get('sicoba_guru',null),D=null,rows=[],urut=0,sibuk=false;
+
+async function api(body){
+  let j;
+  try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});j=await r.json();}
+  catch(e){const x=new Error('Tidak ada koneksi internet');x.net=true;throw x;}
+  if(j.status!=='success'){
+    const x=new Error(j.message==='Aksi tidak dikenal'?'Server belum diperbarui. Pasang Nilai.gs lalu deploy versi baru.':j.message||'Permintaan ditolak server');
+    x.kode=j.kode;throw x;
+  }
+  return j;
+}
+
+/* ---------- Pilihan sesi ---------- */
+const isoHariIni=()=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+// Tanggal terakhir (hari ini atau sebelumnya) yang jatuh pada hari jadwal.
+function tanggalTerakhir(hari){
+  const d=new Date(isoHariIni()+'T00:00:00Z'),target=HARI.indexOf(hari);
+  if(target>=0)d.setUTCDate(d.getUTCDate()-(d.getUTCDay()-target+7)%7);
+  return d.toISOString().slice(0,10);
+}
+function isiJadwal(){
+  const sebelum=$('jadwal').value;
+  const list=[...(P.jadwal||[])].sort((a,b)=>HARI.indexOf(a.hari)-HARI.indexOf(b.hari)||a.waktu_mulai.localeCompare(b.waktu_mulai));
+  $('jadwal').replaceChildren(...list.map(j=>new Option(`${j.hari} ${j.waktu_mulai} · ${j.kelas} · ${j.mata_pelajaran}`,j.id_jadwal)));
+  if(!list.length)return false;
+  // Bawaan: jadwal hari ini yang paling baru dimulai.
+  const hari=HARI[new Date(isoHariIni()+'T00:00:00Z').getUTCDay()];
+  const jam=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+  const hariIni=list.filter(j=>j.hari===hari);
+  const pilih=list.find(j=>j.id_jadwal===sebelum)||hariIni.filter(j=>j.waktu_mulai<=jam).pop()||hariIni[0]||list[0];
+  $('jadwal').value=pilih.id_jadwal;
+  if(!sebelum)$('tgl').value=tanggalTerakhir(pilih.hari);
+  return true;
+}
+const kunciSesi=()=>[P.niy,$('jadwal').value,$('tgl').value,$('jenis').value].join('|');
+
+/* ---------- Muat ---------- */
+async function muat(){
+  const no=++urut,iso=$('tgl').value;
+  $('isi').hidden=true;D=null;rows=[];
+  if(!iso)return setMsg('msg','Pilih tanggal sesi.','warn');
+  const kunci=kunciSesi(),tanggal=iso.split('-').reverse().join('-');
+  setMsg('msg','Memuat daftar siswa…','ok');
+  let j,offline=false;
+  try{
+    j=await api({action:'form_nilai',token:P.token,id_jadwal:$('jadwal').value,tanggal,jenis:$('jenis').value});
+    ls.set('sicoba_nilai_data|'+kunci,j);
+  }catch(e){
+    if(no!==urut)return;
+    if(e.kode==='auth')return mintaPin();
+    j=e.net?ls.get('sicoba_nilai_data|'+kunci,null):null;
+    if(!j)return setMsg('msg',e.net?'Tidak ada koneksi, dan sesi ini belum pernah dibuka di HP ini.':e.message);
+    offline=true;
+  }
+  if(no!==urut)return;
+  tampil(j,kunci,tanggal);
+  const draf=rows.filter(beda).length;
+  setMsg('msg',offline?'Offline: menampilkan data yang tersimpan di HP.':draf?`Ada isian ${draf} siswa yang belum disimpan.`:'',offline||draf?'warn':'');
+}
+
+function tampil(j,kunci,tanggal){
+  D={kunci,tanggal,kkm:j.kkm,data:j,id_jadwal:j.sesi.id_jadwal,jenis:j.jenis};
+  const s=j.sesi,draf=ls.get('sicoba_nilai_draf|'+kunci,{});
+  $('info').textContent=`${s.mata_pelajaran}, ${s.kelas}`;
+  $('sub').textContent=`${s.hari}, ${s.tanggal}, jam ke-${s.jam_ke} (${s.waktu_mulai}–${s.waktu_selesai}). KKM ${j.kkm}.`;
+  const st=$('status');
+  st.textContent={'SUDAH DITUTUP':'Presensi sudah ditutup','SESUAI JADWAL':'Sesuai jadwal','BEDA HARI':'Tanggal beda dengan hari jadwal'}[s.status_sesi]||s.status_sesi;
+  st.className='tag '+(s.status_sesi==='BEDA HARI'?'warn-t':'ok-t');
+  $('materi').textContent=s.materi?'Materi: '+s.materi:'';
+  rows=j.siswa.map(x=>{
+    // Koreksi yang pernah disimpan tampil lagi agar tidak tertimpa data presensi.
+    const koreksi=STATUS[x.status_tersimpan]&&x.status_tersimpan!==x.status_presensi?x.status_tersimpan:'';
+    const asal={nilai:x.nilai===null?'':String(x.nilai),catatan:x.catatan||'',koreksi};
+    return{nis:x.nis,nama:x.nama,presensi:x.status_presensi,statusLama:x.status_tersimpan,tersimpan:x.tersimpan,asal,kini:{...asal,...draf[x.nis]}};
+  });
+  $('daftar').replaceChildren(...(rows.length?rows.map(buatBaris):[el('p',{className:'mute',textContent:'Belum ada siswa di kelas ini.'})]));
+  $('cari').value='';setMsg('msgSimpan','');$('isi').hidden=false;
+  rows.forEach(segarkan);ringkas();
+}
+
+/* ---------- Baris siswa ---------- */
+const angka=v=>/^\d{1,3}([.,]\d{1,2})?$/.test(v)&&+v.replace(',','.')<=100?+v.replace(',','.'):null;
+const samaNilai=(a,b)=>a===b||(angka(a)!==null&&angka(a)===angka(b));
+const beda=r=>!samaNilai(r.kini.nilai,r.asal.nilai)||r.kini.catatan!==r.asal.catatan||r.kini.koreksi!==r.asal.koreksi;
+const siapKirim=r=>r.kini.nilai!==''&&beda(r);
+
+function buatBaris(r,i){
+  const nilai=el('input',{className:'nl',inputMode:'decimal',autocomplete:'off',maxLength:6,value:r.kini.nilai,placeholder:'–',enterKeyHint:'next'});
+  nilai.setAttribute('aria-label','Nilai '+r.nama);
+  const koreksi=el('select',{},new Option('Kehadiran sesuai presensi',''),...Object.keys(STATUS).map(k=>new Option('Koreksi: '+STATUS[k][0],k)));
+  koreksi.value=r.kini.koreksi;koreksi.setAttribute('aria-label','Koreksi kehadiran '+r.nama);
+  const catatan=el('input',{maxLength:300,value:r.kini.catatan,placeholder:'Catatan untuk siswa'});
+  catatan.setAttribute('aria-label','Catatan '+r.nama);
+  r.badge=el('span');r.lulus=el('span');r.ket=el('div',{className:'ket'});
+  const lagi=el('details',{open:!!(r.kini.catatan||r.kini.koreksi)},el('summary',{textContent:'Catatan dan koreksi hadir'}),el('div',{},koreksi,catatan));
+  r.box=el('div',{className:'sw'},el('div',{},el('b',{textContent:r.nama}),el('small',{},r.nis,r.badge,r.lulus)),nilai,lagi,r.ket);
+  r.input=nilai;
+  const ubah=()=>{r.kini={nilai:nilai.value.trim(),catatan:catatan.value.trim(),koreksi:koreksi.value};setMsg('msgSimpan','');segarkan(r);simpanDraf();ringkas();};
+  nilai.oninput=catatan.oninput=koreksi.onchange=ubah;
+  nilai.onkeydown=e=>{
+    if(e.key!=='Enter')return;e.preventDefault();
+    const next=rows.slice(i+1).find(x=>!x.box.hidden);
+    next?next.input.focus():nilai.blur();
+  };
+  return r.box;
+}
+function segarkan(r){
+  const v=r.kini.nilai,n=angka(v);
+  const hadir=r.kini.koreksi||r.presensi||r.statusLama,s=STATUS[hadir];
+  r.badge.textContent=s?s[0]:'Belum presensi';r.badge.className='tag '+(s?s[1]:'mute-t');
+  r.lulus.textContent=n===null?'':n>=D.kkm?'Tuntas':'Belum tuntas';r.lulus.className=n===null?'':'tag '+(n>=D.kkm?'ok-t':'err-t');
+  r.input.setAttribute('aria-invalid',v!==''&&n===null);
+  r.box.classList.toggle('ubah',beda(r));
+  r.ket.textContent=v!==''&&n===null?'Isi angka 0 sampai 100.':
+    v===''&&r.tersimpan?`Nilai tersimpan (${r.asal.nilai}) tidak terhapus. Isi angka baru untuk mengubahnya.`:
+    v===''&&beda(r)?'Isi nilai agar catatan atau koreksi ikut tersimpan.':'';
+}
+function ringkas(){
+  const a=rows.map(r=>angka(r.kini.nilai)).filter(n=>n!==null);
+  $('sTotal').textContent=`${a.length}/${rows.length}`;
+  $('sHadir').textContent=rows.filter(r=>(r.kini.koreksi||r.presensi||r.statusLama)==='HADIR').length;
+  $('sRata').textContent=a.length?(Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10).toLocaleString('id-ID'):'-';
+  $('sTuntas').textContent=a.length?Math.round(a.filter(n=>n>=D.kkm).length/a.length*100)+'%':'-';
+  const n=rows.filter(siapKirim).length;
+  $('btnSimpan').textContent=sibuk?'Menyimpan…':n?`Simpan ${n} nilai`:'Simpan nilai';
+  $('btnSimpan').disabled=sibuk||!n;
+}
+function simpanDraf(){
+  const d={};rows.filter(beda).forEach(r=>d[r.nis]=r.kini);
+  const k='sicoba_nilai_draf|'+D.kunci;
+  if(!Object.keys(d).length)ls.del(k);
+  else if(!ls.set(k,d))setMsg('msgSimpan','Penyimpanan HP penuh. Simpan sekarang sebelum menutup halaman.','warn');
+}
+$('cari').oninput=()=>{const q=$('cari').value.trim().toLowerCase();rows.forEach(r=>r.box.hidden=!(r.nama+' '+r.nis).toLowerCase().includes(q));};
+
+/* ---------- Simpan ---------- */
+const kunciPilihan=v=>['jadwal','tgl','jenis'].forEach(id=>$(id).disabled=v);
+$('btnSimpan').onclick=async()=>{
+  const salah=rows.find(r=>r.kini.nilai!==''&&angka(r.kini.nilai)===null);
+  if(salah){$('cari').value='';$('cari').oninput();salah.input.focus();return setMsg('msgSimpan',`Periksa nilai ${salah.nama}: harus 0 sampai 100.`);}
+  const kirim=rows.filter(siapKirim).map(r=>({r,isi:{...r.kini}}));
+  if(!kirim.length)return;
+  sibuk=true;kunciPilihan(true);ringkas();setMsg('msgSimpan','');
+  try{
+    const j=await api({action:'simpan_nilai',token:P.token,id_jadwal:D.id_jadwal,tanggal:D.tanggal,jenis:D.jenis,
+      client_id:crypto.randomUUID?crypto.randomUUID():Date.now()+'',
+      siswa:kirim.map(({r,isi})=>({nis:r.nis,nilai:isi.nilai,catatan:isi.catatan,koreksi_hadir:isi.koreksi}))});
+    kirim.forEach(({r,isi})=>{
+      r.asal=isi;r.tersimpan=true;r.statusLama=isi.koreksi||r.presensi||r.statusLama;
+      const x=D.data.siswa.find(s=>s.nis===r.nis);
+      Object.assign(x,{nilai:angka(isi.nilai),catatan:isi.catatan,status_tersimpan:r.statusLama||'BELUM PRESENSI',tersimpan:true});
+    });
+    ls.set('sicoba_nilai_data|'+D.kunci,D.data);
+    simpanDraf();rows.forEach(segarkan);setMsg('msg','');
+    setMsg('msgSimpan',`Tersimpan: ${j.baru} nilai baru, ${j.diperbarui} diperbarui.`,'ok');
+  }catch(e){
+    if(e.kode==='auth')mintaPin();
+    else setMsg('msgSimpan',e.net?'Belum terkirim: tidak ada koneksi. Isian aman di HP ini, tekan Simpan lagi saat online.':e.message);
+  }
+  sibuk=false;kunciPilihan(false);ringkas();
+};
+
+/* ---------- Masuk ulang ---------- */
+function mintaPin(){setMsg('msg','');$('isi').hidden=true;$('masuk').hidden=false;$('pin').value='';$('pin').focus();}
+$('btnMasuk').onclick=async()=>{
+  if(!$('pin').value)return setMsg('msgMasuk','Isi PIN.');
+  $('btnMasuk').disabled=true;setMsg('msgMasuk','Memeriksa…','ok');
+  try{
+    const j=await api({action:'login_guru',niy:P.niy,pin:$('pin').value});
+    P={...P,nama:j.nama,token:j.token,jadwal:j.jadwal||[]};ls.set('sicoba_guru',P);
+    setMsg('msgMasuk','');$('masuk').hidden=true;isiJadwal();muat();
+  }catch(e){setMsg('msgMasuk',e.message);}
+  $('btnMasuk').disabled=false;
+};
+$('pin').onkeydown=e=>{if(e.key==='Enter')$('btnMasuk').click();};
+
+/* ---------- Mulai ---------- */
+if(!P)location.replace('guru.html');
+else{
+  $('nm').textContent=`${P.nama}, NIY ${P.niy}`;
+  $('jadwal').onchange=()=>{const j=P.jadwal.find(x=>x.id_jadwal===$('jadwal').value);$('tgl').value=tanggalTerakhir(j.hari);muat();};
+  $('tgl').onchange=$('jenis').onchange=muat;
+  $('tgl').max=isoHariIni();
+  if(isiJadwal())muat();
+  else setMsg('msg','Belum ada jadwal mengajar untuk akun ini. Muat ulang jadwal di Aplikasi Guru.','warn');
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
