@@ -24,7 +24,8 @@ button{font:inherit;cursor:pointer}
 .btn:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .mute{color:var(--mute);font-size:.88rem}
-.dua{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dua{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.dua:first-child{margin-top:0}
 .msg{min-height:1.2em;margin:6px 0;font-size:.9rem;color:var(--err)}
 .msg:empty{min-height:0;margin:0}
 .msg.ok{color:var(--ok)}.msg.warn{color:var(--warn)}
@@ -47,6 +48,9 @@ details div{display:grid;gap:8px;margin-top:6px}
 .ket{font-size:.8rem;color:var(--warn)}
 .ket:empty{display:none}
 .bawah{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0));border-top:1px solid var(--line)}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}
+.menu a{padding:10px 4px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-align:center;text-decoration:none;font-size:.92rem}
+.menu a[aria-current=page]{background:var(--green);border-color:var(--green);color:#fff}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -54,7 +58,8 @@ details div{display:grid;gap:8px;margin-top:6px}
 <main>
   <a href="guru.html">‹ Aplikasi guru</a>
   <h1>Input nilai</h1>
-  <p class="mute" id="nm" style="margin:0 0 12px"></p>
+  <p class="mute" id="nm" style="margin:0"></p>
+  <nav class="menu" aria-label="Menu nilai"><a href="input_nilai.html" aria-current="page">Input</a><a href="log_nilai.html">Log</a><a href="rekap_nilai.html">Rekap</a></nav>
 
   <div class="card">
     <label for="jadwal">Jadwal mengajar</label>
@@ -148,6 +153,13 @@ function isiJadwal(){
 const kunciSesi=()=>[P.niy,$('jadwal').value,$('tgl').value,$('jenis').value].join('|');
 
 /* ---------- Muat ---------- */
+// Simpan data offline untuk 20 sesi terakhir saja agar penyimpanan HP tidak penuh.
+function batasiCache(kunci){
+  const k='sicoba_nilai_data|'+kunci,list=ls.get('sicoba_nilai_urutan',[]).filter(x=>x!==k);
+  list.push(k);
+  while(list.length>20)ls.del(list.shift());
+  ls.set('sicoba_nilai_urutan',list);
+}
 async function muat(){
   const no=++urut,iso=$('tgl').value;
   $('isi').hidden=true;D=null;rows=[];
@@ -157,7 +169,7 @@ async function muat(){
   let j,offline=false;
   try{
     j=await api({action:'form_nilai',token:P.token,id_jadwal:$('jadwal').value,tanggal,jenis:$('jenis').value});
-    ls.set('sicoba_nilai_data|'+kunci,j);
+    ls.set('sicoba_nilai_data|'+kunci,j);batasiCache(kunci);
   }catch(e){
     if(no!==urut)return;
     if(e.kode==='auth')return mintaPin();
@@ -288,13 +300,24 @@ $('btnMasuk').onclick=async()=>{
 $('pin').onkeydown=e=>{if(e.key==='Enter')$('btnMasuk').click();};
 
 /* ---------- Mulai ---------- */
+// Dibuka dari tombol "Ubah" di Log nilai: input_nilai.html?jadwal=..&tgl=dd-mm-yyyy&jenis=..&nis=..
+async function bukaAwal(){
+  const q=new URLSearchParams(location.search),j=q.get('jadwal');
+  if(P.jadwal.some(x=>x.id_jadwal===j)){
+    $('jadwal').value=j;
+    $('tgl').value=(q.get('tgl')||'').split('-').reverse().join('-');
+    if([...$('jenis').options].some(o=>o.value===q.get('jenis')))$('jenis').value=q.get('jenis');
+  }
+  await muat();
+  if(q.get('nis')&&D){$('cari').value=q.get('nis');$('cari').oninput();}
+}
 if(!P)location.replace('guru.html');
 else{
   $('nm').textContent=`${P.nama}, NIY ${P.niy}`;
   $('jadwal').onchange=()=>{const j=P.jadwal.find(x=>x.id_jadwal===$('jadwal').value);$('tgl').value=tanggalTerakhir(j.hari);muat();};
   $('tgl').onchange=$('jenis').onchange=muat;
   $('tgl').max=isoHariIni();
-  if(isiJadwal())muat();
+  if(isiJadwal())bukaAwal();
   else setMsg('msg','Belum ada jadwal mengajar untuk akun ini. Muat ulang jadwal di Aplikasi Guru.','warn');
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
