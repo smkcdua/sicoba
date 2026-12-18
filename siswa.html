@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Siswa – SICOBA</title>
+<title>Siswa – SIDUBA</title>
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
@@ -81,7 +81,7 @@ async function api(body){
   let j;
   try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});j=await r.json();}
   catch(e){const x=new Error('Tidak ada koneksi internet');x.net=true;throw x;}
-  if(j.status!=='success'&&j.status!=='ok')throw new Error(j.message||'Permintaan ditolak server');
+  if(j.status!=='success'&&j.status!=='ok'){const x=new Error(j.message||'Permintaan ditolak server');x.kode=j.kode;throw x;}
   return j;
 }
 let P=ls.get('sicoba_siswa',null),qrObj;
@@ -120,7 +120,7 @@ function badge(){$('sQ').textContent=ls.get(QK,[]).length;}
 let fl=false;
 async function flush(){
   if(fl||!navigator.onLine)return;fl=true;let q=ls.get(QK,[]);
-  while(q.length){try{await api(q[0]);}catch(e){if(e.net)break;}q.shift();ls.set(QK,q);}
+  while(q.length){try{await api(q[0]);}catch(e){if(e.net||e.kode==='sibuk')break;if(e.kode==='server'&&(q[0]._try=(q[0]._try||0)+1)<8){ls.set(QK,q);break;}}q.shift();ls.set(QK,q);}
   fl=false;badge();
 }
 function lapor(jenis,koor,ket){
@@ -158,7 +158,7 @@ function tampil(){
   tickQR();setInterval(tickQR,1000);status();badge();flush();
   cek();setInterval(cek,5*60*1000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)cek();});
-  addEventListener('online',flush);
+  addEventListener('online',flush);setInterval(flush,60000);
 }
 if(P)addEventListener('load',tampil);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
