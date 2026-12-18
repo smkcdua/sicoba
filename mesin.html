@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mesin Presensi – SICOBA</title>
+<title>Mesin Presensi – SIDUBA</title>
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
@@ -181,7 +181,7 @@ async function proses(text){
     await kirim(rec);
     return{s:'ok',t:'Presensi diterima',nama:p.nama,jenis,m:det};
   }catch(e){
-    if(e.net||e.auth){antri(rec);return{s:'warn',t:'Disimpan di mesin',nama:p.nama,jenis,m:det+(e.auth?'. Kunci mesin salah, hubungi admin.':'. Akan dikirim saat koneksi pulih.')};}
+    if(e.net||e.auth||e.sibuk){antri(rec);return{s:'warn',t:'Disimpan di mesin',nama:p.nama,jenis,m:det+(e.auth?'. Kunci mesin salah, hubungi admin.':e.sibuk?'. Server sibuk, akan dikirim ulang otomatis.':'. Akan dikirim saat koneksi pulih.')};}
     delete last[key];   // penolakan final (termasuk kode "validasi"): tidak masuk antrean
     return{s:'err',t:'Ditolak server',nama:p.nama,jenis,m:e.message};
   }
@@ -200,7 +200,7 @@ async function post(body){
 async function kirim(rec){
   const j=await post({action:'presensi_guru',...rec});
   if(j.kode==='auth'){const x=new Error(j.message);x.auth=true;throw x;}
-  if(j.status!=='success'&&j.status!=='ok'){const x=new Error(j.message||'Data tidak dapat disimpan');x.kode=j.kode;throw x;}
+  if(j.status!=='success'&&j.status!=='ok'){const x=new Error(j.message||'Data tidak dapat disimpan');x.kode=j.kode;x.sibuk=j.kode==='sibuk'||j.kode==='server';throw x;}
   return j;
 }
 const QK='sicoba_mesin_queue';
@@ -213,7 +213,7 @@ async function flush(){
   let a=getQ();
   while(a.length){
     try{await kirim(a[0]);}
-    catch(e){if(e.net||e.auth)break;tambahLog({s:'err',nama:a[0].nama,jam:a[0].waktu_mesin,m:'Antrian ditolak: '+e.message});}
+    catch(e){if(e.net||e.auth||e.kode==='sibuk')break;if(e.kode==='server'&&(a[0]._try=(a[0]._try||0)+1)<8){ls.set(QK,a);break;}tambahLog({s:'err',nama:a[0].nama,jam:a[0].waktu_mesin,m:'Antrian ditolak: '+e.message});}
     a.shift();ls.set(QK,a);
   }
   flushing=false;badgeQ();
