@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Guru – SICOBA</title>
+<title>Guru – SIDUBA</title>
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
@@ -319,13 +319,13 @@ $('btnTutup').onclick=async()=>{
     siswa:S.siswa.map(s=>({nis:s.nis,nama:s.nama,status:cek&&s.status==='HADIR'&&!s.keluar?'BOLOS_JAM_AKHIR':s.status,waktu_masuk:s.masuk,waktu_keluar:s.keluar}))};
   try{scanner&&scanner.isScanning&&await scanner.stop();}catch(e){}
   try{await api(data);setMsg($('msgJ'),'Sesi ditutup dan data terkirim.',true);}
-  catch(e){if(e.net||e.kode==='auth'){const q=ls.get('sicoba_guru_q',[]);q.push(data);ls.set('sicoba_guru_q',q);setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Data tersimpan; keluar akun, masuk lagi, lalu sambungkan internet.':'Sesi ditutup. Data tersimpan dan dikirim saat online.',true);}
+  catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk'||e.kode==='server'){const q=ls.get('sicoba_guru_q',[]);q.push(data);ls.set('sicoba_guru_q',q);setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Data tersimpan; keluar akun, masuk lagi, lalu sambungkan internet.':'Sesi ditutup. Data tersimpan dan dikirim otomatis saat koneksi dan server siap.',true);}
     else{setMsg($('msgJ'),'Gagal: '+e.message);mulaiScan();return;}}
   S=null;localStorage.removeItem('sicoba_sesi');$('materi').value='';$('sesi').hidden=true;$('daftar').hidden=$('btnMuat').hidden=false;renderJadwal();
 };
 async function flush(){
   if(!navigator.onLine)return;let q=ls.get('sicoba_guru_q',[]);
-  while(q.length){q[0].token=P.token;try{await api(q[0]);}catch(e){if(e.net||e.kode==='auth')break;}q.shift();ls.set('sicoba_guru_q',q);}
+  while(q.length){q[0].token=P.token;try{await api(q[0]);}catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk')break;if(e.kode==='server'&&(q[0]._try=(q[0]._try||0)+1)<8){ls.set('sicoba_guru_q',q);break;}}q.shift();ls.set('sicoba_guru_q',q);}
 }
 
 /* ---------- Tampilan ---------- */
@@ -336,7 +336,7 @@ function tampilApp(){
   $('vLogin').hidden=true;$('vApp').hidden=false;$('nm').textContent=P.nama;$('niyTxt').textContent='NIY '+P.niy;
   initQR();setInterval(tickQR,1000);renderJadwal();setInterval(()=>{if(!S)renderJadwal();},30000);
   if(S){tab('kelas');tampilSesi();}
-  flush();addEventListener('online',flush);
+  flush();addEventListener('online',flush);setInterval(flush,60000);
 }
 if(P)addEventListener('load',tampilApp);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
