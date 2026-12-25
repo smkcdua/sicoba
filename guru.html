@@ -49,6 +49,8 @@ a.btn{display:block;text-align:center;text-decoration:none;margin:0 0 12px}
 .sw{display:grid;grid-template-columns:1fr 8.5rem;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:.92rem}
 .sw small{display:block;color:var(--mute)}
 .sw select{padding:8px}
+.sw .klr{grid-column:1/-1;justify-self:end;min-height:40px;padding:6px 14px;border:1px solid #1a5fb4;border-radius:8px;background:#1a5fb4;color:#fff;font-weight:700}
+.sw .klr.batal{background:none;color:var(--mute);border-color:var(--line)}
 .sw.h b{color:var(--ok)}
 #kartuQR{border:3px solid var(--jc,var(--line))}
 .ban{background:var(--jc,var(--green));color:#fff;font-weight:800;font-size:1.15rem;text-align:center;padding:10px;border-radius:8px;margin-bottom:8px}
@@ -135,7 +137,6 @@ ol{list-style:none;margin:0;padding:0}
       <h2>Jurnal mengajar</h2>
       <label for="materi">Catatan materi atau kejadian di kelas</label>
       <textarea id="materi" rows="4"></textarea>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="cekAkhir" style="width:auto"> Saya memindai ulang siswa di akhir pelajaran (yang hadir tetapi tidak dipindai keluar dicatat bolos jam akhir)</label>
       <button class="btn" id="btnTutup" type="button">Selesai mengajar dan tutup sesi</button>
     </div>
   </div>
@@ -286,16 +287,17 @@ async function bukaSesi(j){
 function tampilSesi(){
   $('daftar').hidden=$('btnMuat').hidden=true;$('sesi').hidden=false;
   $('sInfo').textContent=`${S.mapel}, ${S.kelas}`;
-  setMode(S.mode||'masuk');$('cekAkhir').checked=S.siswa.some(s=>s.keluar);renderSiswa();mulaiScan();
+  setMode(S.mode||'masuk');renderSiswa();mulaiScan();
 }
 const MODE={
   masuk:{c:'#1b7f4f',info:'Awal pelajaran: pindai QR setiap siswa. Jam masuk tercatat dan status menjadi Hadir.'},
-  keluar:{c:'#1a5fb4',info:'Akhir pelajaran: pindai ulang QR siswa. Jam keluar tercatat. Siswa hadir yang tidak dipindai dicatat bolos jam akhir.'}
+  keluar:{c:'#1a5fb4',info:'Akhir pelajaran: pindai ulang QR siswa. Jam keluar tercatat. Bila QR tidak bisa dipindai, tekan Catat keluar. Siswa hadir tanpa jam keluar dicatat bolos jam akhir.'}
 };
 function setMode(m){
   S.mode=m;ls.set('SIDUBA_sesi',S);
   document.querySelectorAll('#modeScan button').forEach(b=>{b.style.setProperty('--jc',MODE[b.dataset.m].c);b.setAttribute('aria-checked',b.dataset.m===m);});
   $('modeInfo').textContent=MODE[m].info;
+  renderSiswa();   // tombol Catat keluar hanya ada di mode Akhir pelajaran
 }
 function renderSiswa(){
   const h=S.siswa.filter(s=>s.status==='HADIR').length,k=S.siswa.filter(s=>s.status==='HADIR'&&s.keluar).length;
@@ -303,7 +305,7 @@ function renderSiswa(){
   $('siswa').replaceChildren(...S.siswa.map((s,i)=>{
     const r=document.createElement('div');r.className='sw'+(s.status==='HADIR'?' h':'');
     const d=document.createElement('div'),b=document.createElement('b'),m=document.createElement('small');
-    const wk=s.status==='HADIR'?`Masuk ${s.masuk||'–'}${s.manual?' (manual)':''}, keluar ${s.keluar||'–'}`:'';
+    const wk=s.status==='HADIR'?`Masuk ${s.masuk||'–'}${s.manual?' (manual)':''}, keluar ${s.keluar||'–'}${s.keluar&&s.keluarManual?' (manual)':''}`:'';
     b.textContent=s.nama;m.textContent=s.nis+(wk?' · '+wk:'');d.append(b,m);
     const sel=document.createElement('select');sel.setAttribute('aria-label','Status '+s.nama);
     ['HADIR','IZIN','SAKIT','ALPA'].forEach(v=>sel.add(new Option(v==='ALPA'?'Belum / Alpa':v[0]+v.slice(1).toLowerCase(),v)));
@@ -314,7 +316,14 @@ function renderSiswa(){
       else{s.masuk='';s.keluar='';s.manual=false;}
       s.status=v;ls.set('SIDUBA_sesi',S);renderSiswa();
     };
-    r.append(d,sel);return r;
+    r.append(d,sel);
+    if(S.mode==='keluar'&&s.status==='HADIR'&&(!s.keluar||s.keluarManual)){   // untuk siswa yang tidak bisa dipindai, mis. HP mati
+      const t=document.createElement('button');t.type='button';t.className='klr'+(s.keluar?' batal':'');
+      t.textContent=s.keluar?'Batal keluar':'Catat keluar';t.setAttribute('aria-label',t.textContent+' '+s.nama);
+      t.onclick=()=>{s.keluarManual=!s.keluar;s.keluar=s.keluar?'':jamStr(wib());ls.set('SIDUBA_sesi',S);renderSiswa();};
+      r.append(t);
+    }
+    return r;
   }));
 }
 function mulaiScan(){
@@ -338,21 +347,24 @@ function onScan(text){
   const w=jamStr(n);
   if(S.mode==='keluar'){
     if(s.status!=='HADIR')return setMsg($('msgS'),`${s.nama} belum tercatat hadir. Pindai di mode Awal pelajaran, atau ubah statusnya menjadi Hadir.`);
-    if(s.keluar)return setMsg($('msgS'),`${s.nama} sudah tercatat keluar pukul ${s.keluar}.`,'warn');
-    s.keluar=w;$('cekAkhir').checked=true;setMsg($('msgS'),`${s.nama}: keluar pukul ${w}`,true);
+    if(s.keluar&&!s.keluarManual)return setMsg($('msgS'),`${s.nama} sudah tercatat keluar pukul ${s.keluar}.`,'warn');
+    s.keluar=w;s.keluarManual=false;setMsg($('msgS'),`${s.nama}: keluar pukul ${w}`,true);
   }else{
-    if(s.status==='HADIR'&&s.masuk&&!s.manual)return setMsg($('msgS'),`${s.nama} sudah tercatat masuk pukul ${s.masuk}.`,'warn');
+    if(s.status==='HADIR'&&s.masuk&&(!s.manual||s.keluar))return setMsg($('msgS'),`${s.nama} sudah tercatat masuk pukul ${s.masuk}. Untuk mencatat jam keluar, pilih Akhir pelajaran.`,'warn');
     s.status='HADIR';s.masuk=w;s.manual=false;s.keluar='';setMsg($('msgS'),`${s.nama}: masuk pukul ${w}`,true);
   }
   if(navigator.vibrate)navigator.vibrate(80);
   ls.set('SIDUBA_sesi',S);renderSiswa();
 }
 $('btnTutup').onclick=async()=>{
-  if(!confirm('Tutup sesi dan kirim rekap presensi serta jurnal?'))return;
-  const cek=$('cekAkhir').checked,n=wib();
-  if(cek&&!S.siswa.some(s=>s.keluar)&&!confirm('Belum ada siswa yang dipindai keluar. Semua siswa hadir akan dicatat BOLOS JAM AKHIR. Lanjutkan?'))return;
+  const n=wib(),adaKeluar=S.siswa.some(s=>s.keluar);   // pindai akhir dianggap dilakukan bila ada minimal 1 jam keluar
+  const hadir=S.siswa.filter(s=>s.status==='HADIR'),belum=hadir.filter(s=>!s.keluar).length;
+  const tanya=adaKeluar
+    ?(belum?`${belum} siswa hadir belum tercatat keluar dan akan dicatat BOLOS JAM AKHIR. Tutup sesi dan kirim?`:'Tutup sesi dan kirim rekap presensi serta jurnal?')
+    :(hadir.length?'Belum ada siswa yang tercatat keluar, jadi jam keluar akan kosong. Tetap tutup sesi dan kirim?':'Tutup sesi dan kirim rekap presensi serta jurnal?');
+  if(!confirm(tanya))return;
   const data={action:'simpan_sesi',token:P.token,client_id:crypto.randomUUID?crypto.randomUUID():Date.now()+'',niy:P.niy,id_jadwal:S.id_jadwal,tanggal:S.tanggal,mata_pelajaran:S.mapel,kelas:S.kelas,materi_note:$('materi').value.trim(),waktu_tutup:jamStr(n),
-    siswa:S.siswa.map(s=>({nis:s.nis,nama:s.nama,status:cek&&s.status==='HADIR'&&!s.keluar?'BOLOS_JAM_AKHIR':s.status,waktu_masuk:s.masuk,waktu_keluar:s.keluar}))};
+    siswa:S.siswa.map(s=>({nis:s.nis,nama:s.nama,status:adaKeluar&&s.status==='HADIR'&&!s.keluar?'BOLOS_JAM_AKHIR':s.status,waktu_masuk:s.masuk,waktu_keluar:s.keluar}))};
   try{scanner&&scanner.isScanning&&await scanner.stop();}catch(e){}
   try{await api(data);setMsg($('msgJ'),'Sesi ditutup dan data terkirim.',true);}
   catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk'||e.kode==='server'){const q=ls.get('SIDUBA_guru_q',[]);q.push(data);ls.set('SIDUBA_guru_q',q);setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Data tersimpan; keluar akun, masuk lagi, lalu sambungkan internet.':'Sesi ditutup. Data tersimpan dan dikirim otomatis saat koneksi dan server siap.',true);}
