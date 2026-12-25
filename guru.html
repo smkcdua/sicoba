@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Guru – SICOBA</title>
+<title>Guru – SIDUBA</title>
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
@@ -163,25 +163,25 @@ async function api(body){
 }
 const setMsg=(el,t,ok)=>{el.textContent=t;el.className='msg'+(ok===true?' ok':ok==='warn'?' warn':'');};
 
-let P=ls.get('sicoba_guru',null),S=ls.get('sicoba_sesi',null),qrObj,scanner,busy=false;
+let P=ls.get('SIDUBA_guru',null),S=ls.get('SIDUBA_sesi',null),qrObj,scanner,busy=false;
 
 /* ---------- Login ---------- */
 $('btnLogin').onclick=async()=>{
   const niy=$('niy').value.trim(),pin=$('pin').value;
   if(!niy||!pin)return setMsg($('msgLogin'),'Isi NIY dan PIN.');
   $('btnLogin').disabled=true;setMsg($('msgLogin'),'Memeriksa…',true);
-  try{const j=await api({action:'login_guru',niy,pin});P={niy,nama:j.nama,token:j.token,jadwal:j.jadwal||[]};ls.set('sicoba_guru',P);tampilApp();}
+  try{const j=await api({action:'login_guru',niy,pin});P={niy,nama:j.nama,token:j.token,jadwal:j.jadwal||[]};ls.set('SIDUBA_guru',P);tampilApp();}
   catch(e){setMsg($('msgLogin'),e.message);}
   $('btnLogin').disabled=false;
 };
-$('btnKeluar').onclick=()=>{if(S&&!confirm('Sesi kelas yang belum ditutup akan hilang. Keluar?'))return;['sicoba_guru','sicoba_sesi','sicoba_riw','sicoba_ket','sicoba_tampil'].forEach(k=>localStorage.removeItem(k));location.reload();};
+$('btnKeluar').onclick=()=>{if(S&&!confirm('Sesi kelas yang belum ditutup akan hilang. Keluar?'))return;['SIDUBA_guru','SIDUBA_sesi','SIDUBA_riw','SIDUBA_ket','SIDUBA_tampil'].forEach(k=>localStorage.removeItem(k));location.reload();};
 
 /* ---------- QR presensi guru v2 (offline): jenis + keterangan tertanam di QR ---------- */
 const JN={MASUK:{t:'MASUK KERJA',c:'#1b7f4f'},PULANG:{t:'PULANG KERJA',c:'#1a5fb4'},IZIN_KELUAR:{t:'IZIN DINAS LUAR',c:'#b45309'},KEMBALI_DINAS:{t:'SELESAI DINAS LUAR',c:'#7b3fa0'}};
 const DINAS=['IZIN_KELUAR','KEMBALI_DINAS'];
 const bersih=(s,m)=>String(s||'').replace(/\|/g,' ').replace(/\s+/g,' ').trim().slice(0,m);
 const hariKey=()=>{const n=wib();return `${n.day}-${n.month}-${n.year}`;};
-let jenis='MASUK',disentuh=false,qrW=0,K=ls.get('sicoba_ket',{}),TP=ls.get('sicoba_tampil',{}),RW=ls.get('sicoba_riw',null),riwAt=0,riwBusy=false;
+let jenis='MASUK',disentuh=false,qrW=0,K=ls.get('SIDUBA_ket',{}),TP=ls.get('SIDUBA_tampil',{}),RW=ls.get('SIDUBA_riw',null),riwAt=0,riwBusy=false;
 if(K.tgl!==hariKey())K={tgl:hariKey()};
 
 function saran(){   // jenis berikutnya: riwayat server (online) lalu catatan lokal (offline)
@@ -193,13 +193,13 @@ function pilih(j){
   jenis=j;
   document.querySelectorAll('.jn button').forEach(b=>b.setAttribute('aria-checked',b.dataset.j===j));
   const d=DINAS.includes(j);$('ketWrap').hidden=!d;
-  if(d){if(!K[j]&&j==='KEMBALI_DINAS'&&K.IZIN_KELUAR)K[j]=K.IZIN_KELUAR;$('ket').value=K[j]||'';ls.set('sicoba_ket',K);ketSisa();}
+  if(d){if(!K[j]&&j==='KEMBALI_DINAS'&&K.IZIN_KELUAR)K[j]=K.IZIN_KELUAR;$('ket').value=K[j]||'';ls.set('SIDUBA_ket',K);ketSisa();}
   tickQR();
 }
 function ketSisa(){$('ketSisa').textContent=`${40-bersih($('ket').value,40).length} karakter tersisa`;}
 function cekHari(){
   if(K.tgl===hariKey())return;
-  K={tgl:hariKey()};ls.set('sicoba_ket',K);disentuh=false;RW=null;
+  K={tgl:hariKey()};ls.set('SIDUBA_ket',K);disentuh=false;RW=null;
   pilih(saran());muatRiwayat();
 }
 function buatQR(txt){
@@ -215,7 +215,7 @@ function tickQR(){
   $('qr').hidden=!ok;$('qrMsg').textContent=ok?'':'Isi nomor surat tugas atau alasan dinas luar (minimal 3 karakter) agar QR muncul.';
   if(ok){
     buatQR(b64([P.niy,bersih(P.nama,40),jenis,`${n.day}:${n.month}:${n.year.slice(2)}`,jamStr(n),ket].join('|')));
-    if(TP.jenis!==jenis||TP.tgl!==hariKey()){TP={tgl:hariKey(),jenis};ls.set('sicoba_tampil',TP);}
+    if(TP.jenis!==jenis||TP.tgl!==hariKey()){TP={tgl:hariKey(),jenis};ls.set('SIDUBA_tampil',TP);}
   }
   $('jamQ').textContent=jamStr(n);$('tglQ').textContent=tglFmt.format(Date.now());
 }
@@ -241,14 +241,14 @@ async function muatRiwayat(manual){
   riwBusy=true;riwAt=Date.now();
   try{
     const j=await api({action:'riwayat_guru',token:P.token});
-    RW={tanggal:j.tanggal,jumlah:j.jumlah,terakhir:j.terakhir,log:j.log||[],dimuat:jamStr(wib())};ls.set('sicoba_riw',RW);
+    RW={tanggal:j.tanggal,jumlah:j.jumlah,terakhir:j.terakhir,log:j.log||[],dimuat:jamStr(wib())};ls.set('SIDUBA_riw',RW);
     renderRiw();if(!disentuh)pilih(saran());
   }catch(e){renderRiw(e.kode==='auth'?'Sesi berakhir, keluar akun lalu masuk lagi untuk melihat riwayat.':e.net?'Tidak ada koneksi, menampilkan data tersimpan.':e.message);}
   riwBusy=false;
 }
 function initQR(){
   document.querySelectorAll('.jn button').forEach(b=>{b.style.setProperty('--jc',JN[b.dataset.j].c);b.onclick=()=>{disentuh=true;pilih(b.dataset.j);};});
-  $('ket').addEventListener('input',()=>{K[jenis]=bersih($('ket').value,40);ls.set('sicoba_ket',K);ketSisa();tickQR();});
+  $('ket').addEventListener('input',()=>{K[jenis]=bersih($('ket').value,40);ls.set('SIDUBA_ket',K);ketSisa();tickQR();});
   $('btnRiw').onclick=()=>muatRiwayat(true);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)muatRiwayat();});
   addEventListener('online',()=>muatRiwayat());
@@ -269,7 +269,7 @@ function renderJadwal(){
   }):[Object.assign(document.createElement('p'),{className:'c',textContent:`Tidak ada jadwal mengajar hari ${hari}.`})]));
 }
 $('btnMuat').onclick=async()=>{
-  try{const j=await api({action:'login_guru',niy:P.niy,pin:prompt('Masukkan PIN untuk memuat ulang jadwal')||''});P.jadwal=j.jadwal||[];P.token=j.token;ls.set('sicoba_guru',P);renderJadwal();setMsg($('msgJ'),'Jadwal diperbarui.',true);}
+  try{const j=await api({action:'login_guru',niy:P.niy,pin:prompt('Masukkan PIN untuk memuat ulang jadwal')||''});P.jadwal=j.jadwal||[];P.token=j.token;ls.set('SIDUBA_guru',P);renderJadwal();setMsg($('msgJ'),'Jadwal diperbarui.',true);}
   catch(e){setMsg($('msgJ'),e.message);}
 };
 
@@ -277,11 +277,11 @@ $('btnMuat').onclick=async()=>{
 async function bukaSesi(j){
   setMsg($('msgJ'),'Memuat daftar siswa…',true);
   let siswa;
-  try{siswa=(await api({action:'daftar_siswa',token:P.token,kelas:j.kelas})).siswa;ls.set('sicoba_kelas_'+j.kelas,siswa);}
-  catch(e){siswa=ls.get('sicoba_kelas_'+j.kelas,null);if(!siswa)return setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Keluar akun lalu masuk lagi.':'Daftar siswa belum tersimpan. Hubungkan ke WiFi sekolah.');}
+  try{siswa=(await api({action:'daftar_siswa',token:P.token,kelas:j.kelas})).siswa;ls.set('SIDUBA_kelas_'+j.kelas,siswa);}
+  catch(e){siswa=ls.get('SIDUBA_kelas_'+j.kelas,null);if(!siswa)return setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Keluar akun lalu masuk lagi.':'Daftar siswa belum tersimpan. Hubungkan ke WiFi sekolah.');}
   const n=wib();
   S={id_jadwal:j.id_jadwal,kelas:j.kelas,mapel:j.mata_pelajaran,tanggal:`${n.day}-${n.month}-${n.year}`,siswa:siswa.map(s=>({nis:String(s.nis),nama:s.nama,status:'ALPA',masuk:'',keluar:'',manual:false})),mode:'masuk'};
-  ls.set('sicoba_sesi',S);setMsg($('msgJ'),'');tampilSesi();
+  ls.set('SIDUBA_sesi',S);setMsg($('msgJ'),'');tampilSesi();
 }
 function tampilSesi(){
   $('daftar').hidden=$('btnMuat').hidden=true;$('sesi').hidden=false;
@@ -293,7 +293,7 @@ const MODE={
   keluar:{c:'#1a5fb4',info:'Akhir pelajaran: pindai ulang QR siswa. Jam keluar tercatat. Siswa hadir yang tidak dipindai dicatat bolos jam akhir.'}
 };
 function setMode(m){
-  S.mode=m;ls.set('sicoba_sesi',S);
+  S.mode=m;ls.set('SIDUBA_sesi',S);
   document.querySelectorAll('#modeScan button').forEach(b=>{b.style.setProperty('--jc',MODE[b.dataset.m].c);b.setAttribute('aria-checked',b.dataset.m===m);});
   $('modeInfo').textContent=MODE[m].info;
 }
@@ -312,7 +312,7 @@ function renderSiswa(){
       const v=sel.value;
       if(v==='HADIR'){if(!s.masuk){s.masuk=jamStr(wib());s.manual=true;}}   // diubah manual: jam masuk = saat dipilih
       else{s.masuk='';s.keluar='';s.manual=false;}
-      s.status=v;ls.set('sicoba_sesi',S);renderSiswa();
+      s.status=v;ls.set('SIDUBA_sesi',S);renderSiswa();
     };
     r.append(d,sel);return r;
   }));
@@ -326,7 +326,7 @@ const lastScan={};
 function onScan(text){
   if(busy)return;busy=true;setTimeout(()=>busy=false,1200);
   const p=unb64(text.trim()).split('|');
-  if(p.length!==5)return setMsg($('msgS'),'QR bukan QR siswa SICOBA.');
+  if(p.length!==5)return setMsg($('msgS'),'QR bukan QR siswa SIDUBA.');
   const [nama,nis,kelas,tgl,jam]=p,t=tgl.split(':').map(Number),j=jam.split(':').map(Number),n=wib();
   if([...t,...j].some(isNaN))return setMsg($('msgS'),'Format QR tidak valid.');
   const delta=Math.round(Math.abs(Date.now()-(Date.UTC(2000+t[2],t[1]-1,t[0],j[0],j[1],j[2])-7*36e5))/1000);
@@ -345,7 +345,7 @@ function onScan(text){
     s.status='HADIR';s.masuk=w;s.manual=false;s.keluar='';setMsg($('msgS'),`${s.nama}: masuk pukul ${w}`,true);
   }
   if(navigator.vibrate)navigator.vibrate(80);
-  ls.set('sicoba_sesi',S);renderSiswa();
+  ls.set('SIDUBA_sesi',S);renderSiswa();
 }
 $('btnTutup').onclick=async()=>{
   if(!confirm('Tutup sesi dan kirim rekap presensi serta jurnal?'))return;
@@ -355,13 +355,13 @@ $('btnTutup').onclick=async()=>{
     siswa:S.siswa.map(s=>({nis:s.nis,nama:s.nama,status:cek&&s.status==='HADIR'&&!s.keluar?'BOLOS_JAM_AKHIR':s.status,waktu_masuk:s.masuk,waktu_keluar:s.keluar}))};
   try{scanner&&scanner.isScanning&&await scanner.stop();}catch(e){}
   try{await api(data);setMsg($('msgJ'),'Sesi ditutup dan data terkirim.',true);}
-  catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk'||e.kode==='server'){const q=ls.get('sicoba_guru_q',[]);q.push(data);ls.set('sicoba_guru_q',q);setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Data tersimpan; keluar akun, masuk lagi, lalu sambungkan internet.':'Sesi ditutup. Data tersimpan dan dikirim otomatis saat koneksi dan server siap.',true);}
+  catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk'||e.kode==='server'){const q=ls.get('SIDUBA_guru_q',[]);q.push(data);ls.set('SIDUBA_guru_q',q);setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Data tersimpan; keluar akun, masuk lagi, lalu sambungkan internet.':'Sesi ditutup. Data tersimpan dan dikirim otomatis saat koneksi dan server siap.',true);}
     else{setMsg($('msgJ'),'Gagal: '+e.message);mulaiScan();return;}}
-  S=null;localStorage.removeItem('sicoba_sesi');$('materi').value='';$('sesi').hidden=true;$('daftar').hidden=$('btnMuat').hidden=false;renderJadwal();
+  S=null;localStorage.removeItem('SIDUBA_sesi');$('materi').value='';$('sesi').hidden=true;$('daftar').hidden=$('btnMuat').hidden=false;renderJadwal();
 };
 async function flush(){
-  if(!navigator.onLine)return;let q=ls.get('sicoba_guru_q',[]);
-  while(q.length){q[0].token=P.token;try{await api(q[0]);}catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk')break;if(e.kode==='server'&&(q[0]._try=(q[0]._try||0)+1)<8){ls.set('sicoba_guru_q',q);break;}}q.shift();ls.set('sicoba_guru_q',q);}
+  if(!navigator.onLine)return;let q=ls.get('SIDUBA_guru_q',[]);
+  while(q.length){q[0].token=P.token;try{await api(q[0]);}catch(e){if(e.net||e.kode==='auth'||e.kode==='sibuk')break;if(e.kode==='server'&&(q[0]._try=(q[0]._try||0)+1)<8){ls.set('SIDUBA_guru_q',q);break;}}q.shift();ls.set('SIDUBA_guru_q',q);}
 }
 
 /* ---------- Tampilan ---------- */
