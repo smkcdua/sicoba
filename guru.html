@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Guru – SIDUBA</title>
+<title>Guru – SICOBA</title>
 <meta name="theme-color" content="#0e5a43">
 <link rel="manifest" href="manifest.json">
 <!--
@@ -61,6 +61,12 @@ ol{list-style:none;margin:0;padding:0}
 .rw time{font-variant-numeric:tabular-nums;color:var(--mute)}
 .rw small{display:block;color:var(--mute)}
 .rw .tt{color:var(--warn);font-size:.8rem}
+.md{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
+.md button{min-height:56px;padding:8px;border:2px solid var(--line);border-bottom:5px solid var(--jc);border-radius:10px;background:var(--card);color:var(--ink);font-weight:700}
+.md button[aria-checked=true]{background:var(--jc);border-color:var(--jc);color:#fff}
+.md small{display:block;font-weight:400;font-size:.75rem;opacity:.9}
+.msg.warn{color:var(--warn)}
+.sw.h small{color:var(--ink)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -117,6 +123,11 @@ ol{list-style:none;margin:0;padding:0}
 
     <div id="sesi" hidden>
       <div class="card"><strong id="sInfo"></strong><div class="c" id="sSub" style="text-align:left"></div></div>
+      <div class="md" id="modeScan" role="radiogroup" aria-label="Mode pemindaian">
+        <button type="button" role="radio" data-m="masuk">Awal pelajaran<small>catat jam masuk</small></button>
+        <button type="button" role="radio" data-m="keluar">Akhir pelajaran<small>catat jam keluar</small></button>
+      </div>
+      <p class="c" id="modeInfo" style="text-align:left;margin:4px 0 8px"></p>
       <div id="reader"></div>
       <div class="msg" id="msgS" role="status"></div>
       <h2>Daftar siswa</h2>
@@ -124,7 +135,7 @@ ol{list-style:none;margin:0;padding:0}
       <h2>Jurnal mengajar</h2>
       <label for="materi">Catatan materi atau kejadian di kelas</label>
       <textarea id="materi" rows="4"></textarea>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="cekAkhir" style="width:auto"> Saya memindai ulang siswa di akhir pelajaran</label>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="cekAkhir" style="width:auto"> Saya memindai ulang siswa di akhir pelajaran (yang hadir tetapi tidak dipindai keluar dicatat bolos jam akhir)</label>
       <button class="btn" id="btnTutup" type="button">Selesai mengajar dan tutup sesi</button>
     </div>
   </div>
@@ -150,7 +161,7 @@ async function api(body){
   if(j.status!=='success'&&j.status!=='ok'){const x=new Error(j.message||'Permintaan ditolak server');x.kode=j.kode;throw x;}
   return j;
 }
-const setMsg=(el,t,ok)=>{el.textContent=t;el.className='msg'+(ok?' ok':'');};
+const setMsg=(el,t,ok)=>{el.textContent=t;el.className='msg'+(ok===true?' ok':ok==='warn'?' warn':'');};
 
 let P=ls.get('sicoba_guru',null),S=ls.get('sicoba_sesi',null),qrObj,scanner,busy=false;
 
@@ -269,25 +280,40 @@ async function bukaSesi(j){
   try{siswa=(await api({action:'daftar_siswa',token:P.token,kelas:j.kelas})).siswa;ls.set('sicoba_kelas_'+j.kelas,siswa);}
   catch(e){siswa=ls.get('sicoba_kelas_'+j.kelas,null);if(!siswa)return setMsg($('msgJ'),e.kode==='auth'?'Sesi login berakhir. Keluar akun lalu masuk lagi.':'Daftar siswa belum tersimpan. Hubungkan ke WiFi sekolah.');}
   const n=wib();
-  S={id_jadwal:j.id_jadwal,kelas:j.kelas,mapel:j.mata_pelajaran,tanggal:`${n.day}-${n.month}-${n.year}`,siswa:siswa.map(s=>({nis:String(s.nis),nama:s.nama,status:'ALPA',masuk:'',keluar:''}))};
+  S={id_jadwal:j.id_jadwal,kelas:j.kelas,mapel:j.mata_pelajaran,tanggal:`${n.day}-${n.month}-${n.year}`,siswa:siswa.map(s=>({nis:String(s.nis),nama:s.nama,status:'ALPA',masuk:'',keluar:'',manual:false})),mode:'masuk'};
   ls.set('sicoba_sesi',S);setMsg($('msgJ'),'');tampilSesi();
 }
 function tampilSesi(){
   $('daftar').hidden=$('btnMuat').hidden=true;$('sesi').hidden=false;
   $('sInfo').textContent=`${S.mapel}, ${S.kelas}`;
-  renderSiswa();mulaiScan();
+  setMode(S.mode||'masuk');$('cekAkhir').checked=S.siswa.some(s=>s.keluar);renderSiswa();mulaiScan();
+}
+const MODE={
+  masuk:{c:'#1b7f4f',info:'Awal pelajaran: pindai QR setiap siswa. Jam masuk tercatat dan status menjadi Hadir.'},
+  keluar:{c:'#1a5fb4',info:'Akhir pelajaran: pindai ulang QR siswa. Jam keluar tercatat. Siswa hadir yang tidak dipindai dicatat bolos jam akhir.'}
+};
+function setMode(m){
+  S.mode=m;ls.set('sicoba_sesi',S);
+  document.querySelectorAll('#modeScan button').forEach(b=>{b.style.setProperty('--jc',MODE[b.dataset.m].c);b.setAttribute('aria-checked',b.dataset.m===m);});
+  $('modeInfo').textContent=MODE[m].info;
 }
 function renderSiswa(){
-  const h=S.siswa.filter(s=>s.status==='HADIR').length;
-  $('sSub').textContent=`Hadir ${h} dari ${S.siswa.length} siswa`;
+  const h=S.siswa.filter(s=>s.status==='HADIR').length,k=S.siswa.filter(s=>s.status==='HADIR'&&s.keluar).length;
+  $('sSub').textContent=`Hadir ${h} dari ${S.siswa.length} siswa, sudah keluar ${k}`;
   $('siswa').replaceChildren(...S.siswa.map((s,i)=>{
     const r=document.createElement('div');r.className='sw'+(s.status==='HADIR'?' h':'');
     const d=document.createElement('div'),b=document.createElement('b'),m=document.createElement('small');
-    b.textContent=s.nama;m.textContent=s.nis+(s.masuk?`, masuk ${s.masuk}`:'')+(s.keluar?`, keluar ${s.keluar}`:'');d.append(b,m);
+    const wk=s.status==='HADIR'?`Masuk ${s.masuk||'–'}${s.manual?' (manual)':''}, keluar ${s.keluar||'–'}`:'';
+    b.textContent=s.nama;m.textContent=s.nis+(wk?' · '+wk:'');d.append(b,m);
     const sel=document.createElement('select');sel.setAttribute('aria-label','Status '+s.nama);
     ['HADIR','IZIN','SAKIT','ALPA'].forEach(v=>sel.add(new Option(v==='ALPA'?'Belum / Alpa':v[0]+v.slice(1).toLowerCase(),v)));
     sel.value=s.status==='BOLOS_JAM_AKHIR'?'HADIR':s.status;
-    sel.onchange=()=>{s.status=sel.value;ls.set('sicoba_sesi',S);renderSiswa();};
+    sel.onchange=()=>{
+      const v=sel.value;
+      if(v==='HADIR'){if(!s.masuk){s.masuk=jamStr(wib());s.manual=true;}}   // diubah manual: jam masuk = saat dipilih
+      else{s.masuk='';s.keluar='';s.manual=false;}
+      s.status=v;ls.set('sicoba_sesi',S);renderSiswa();
+    };
     r.append(d,sel);return r;
   }));
 }
@@ -296,8 +322,9 @@ function mulaiScan(){
   scanner=scanner||new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
   scanner.start({facingMode:'environment'},{fps:10,qrbox:(w,h)=>{const m=Math.floor(Math.min(w,h)*.7);return{width:m,height:m};}},onScan,()=>{}).catch(e=>setMsg($('msgS'),'Kamera tidak dapat dibuka: '+(e.message||e)));
 }
+const lastScan={};
 function onScan(text){
-  if(busy)return;busy=true;setTimeout(()=>busy=false,1500);
+  if(busy)return;busy=true;setTimeout(()=>busy=false,1200);
   const p=unb64(text.trim()).split('|');
   if(p.length!==5)return setMsg($('msgS'),'QR bukan QR siswa SICOBA.');
   const [nama,nis,kelas,tgl,jam]=p,t=tgl.split(':').map(Number),j=jam.split(':').map(Number),n=wib();
@@ -306,15 +333,24 @@ function onScan(text){
   if(delta>MAX_DELTA)return setMsg($('msgS'),`QR ${nama} kedaluwarsa (selisih ${delta} detik). Minta siswa menyegarkan QR.`);
   const s=S.siswa.find(x=>x.nis===nis);
   if(!s||kelas!==S.kelas)return setMsg($('msgS'),`${nama} bukan siswa kelas ${S.kelas}.`);
+  if(Date.now()-(lastScan[nis]||0)<4000)return;   // QR yang sama masih di depan kamera
+  lastScan[nis]=Date.now();
   const w=jamStr(n);
-  if(s.status!=='HADIR'||!s.masuk){s.status='HADIR';s.masuk=w;setMsg($('msgS'),`${s.nama}: hadir pukul ${w}`,true);}
-  else{s.keluar=w;setMsg($('msgS'),`${s.nama}: selesai pelajaran pukul ${w}`,true);}
+  if(S.mode==='keluar'){
+    if(s.status!=='HADIR')return setMsg($('msgS'),`${s.nama} belum tercatat hadir. Pindai di mode Awal pelajaran, atau ubah statusnya menjadi Hadir.`);
+    if(s.keluar)return setMsg($('msgS'),`${s.nama} sudah tercatat keluar pukul ${s.keluar}.`,'warn');
+    s.keluar=w;$('cekAkhir').checked=true;setMsg($('msgS'),`${s.nama}: keluar pukul ${w}`,true);
+  }else{
+    if(s.status==='HADIR'&&s.masuk&&!s.manual)return setMsg($('msgS'),`${s.nama} sudah tercatat masuk pukul ${s.masuk}.`,'warn');
+    s.status='HADIR';s.masuk=w;s.manual=false;s.keluar='';setMsg($('msgS'),`${s.nama}: masuk pukul ${w}`,true);
+  }
   if(navigator.vibrate)navigator.vibrate(80);
   ls.set('sicoba_sesi',S);renderSiswa();
 }
 $('btnTutup').onclick=async()=>{
   if(!confirm('Tutup sesi dan kirim rekap presensi serta jurnal?'))return;
   const cek=$('cekAkhir').checked,n=wib();
+  if(cek&&!S.siswa.some(s=>s.keluar)&&!confirm('Belum ada siswa yang dipindai keluar. Semua siswa hadir akan dicatat BOLOS JAM AKHIR. Lanjutkan?'))return;
   const data={action:'simpan_sesi',token:P.token,client_id:crypto.randomUUID?crypto.randomUUID():Date.now()+'',niy:P.niy,id_jadwal:S.id_jadwal,tanggal:S.tanggal,mata_pelajaran:S.mapel,kelas:S.kelas,materi_note:$('materi').value.trim(),waktu_tutup:jamStr(n),
     siswa:S.siswa.map(s=>({nis:s.nis,nama:s.nama,status:cek&&s.status==='HADIR'&&!s.keluar?'BOLOS_JAM_AKHIR':s.status,waktu_masuk:s.masuk,waktu_keluar:s.keluar}))};
   try{scanner&&scanner.isScanning&&await scanner.stop();}catch(e){}
@@ -330,6 +366,7 @@ async function flush(){
 
 /* ---------- Tampilan ---------- */
 function tab(k){$('pQR').hidden=k!=='qr';$('pKelas').hidden=k!=='kelas';$('tQR').setAttribute('aria-selected',k==='qr');$('tKelas').setAttribute('aria-selected',k==='kelas');if(k==='kelas')renderJadwal();}
+document.querySelectorAll('#modeScan button').forEach(b=>b.onclick=()=>{if(S)setMode(b.dataset.m);});
 $('tQR').onclick=()=>tab('qr');$('tKelas').onclick=()=>tab('kelas');
 $('lNilai').onclick=e=>{if(S&&!confirm('Sesi kelas masih terbuka. Daftar hadir tersimpan, tetapi catatan jurnal yang sudah diketik akan hilang. Pindah ke input nilai?'))e.preventDefault();};
 function tampilApp(){
